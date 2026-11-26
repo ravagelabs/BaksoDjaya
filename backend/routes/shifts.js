@@ -1,4 +1,5 @@
 import express from 'express';
+import db from '../db/db.js';
 import { getShifts, addShift, getRunningSummary, deleteShift } from '../controllers/shiftController.js';
 
 const router = express.Router();
@@ -18,11 +19,23 @@ router.get('/', async (req, res) => {
     }
 });
 
+// Awal shift berjalan: sejak login, tapi tidak lebih awal dari shift terakhir yang sudah ditutup,
+// dan tidak menyeberang ke hari sebelumnya (login ulang setelah tutup kasir, mis. untuk cetak ulang,
+// tidak membuat shift baru yang mulai kemarin malam).
+async function runningShiftStart(sessionStart, now) {
+    let from = new Date(sessionStart ?? now);
+    const last = await db.oneOrNone('SELECT MAX(ended_at) AS t FROM shift');
+    if (last?.t && new Date(last.t) > from) from = new Date(last.t);
+    const jkt = (d) => new Date(d.getTime() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+    if (jkt(from) < jkt(now)) from = new Date(`${jkt(now)}T00:00:00+07:00`);
+    return from > now ? now : from;
+}
+
 // Shift berjalan: penjualan sejak login (sesi) sampai sekarang
 router.get('/current', async (req, res) => {
     try {
-        const from = new Date(req.session?.createdAt ?? Date.now());
         const to = new Date();
+        const from = await runningShiftStart(req.session?.createdAt, to);
         const summary = await getRunningSummary(from.toISOString(), to.toISOString());
         res.status(200).json({
             message: 'Current shift',
