@@ -84,6 +84,17 @@ const error = ref("");
 const accounts = ref([]);
 const accountName = (code) => accounts.value.find((a) => a.code === code)?.name ?? code;
 
+// Kas & Bank: ketuk kartu akun untuk melihat mutasinya saja; ketuk lagi untuk kembali ke semua akun
+const pickedAccount = ref(null);
+const shownAccounts = computed(() => {
+  const list = data.value?.accounts ?? [];
+  const only = list.filter((a) => a.code === pickedAccount.value);
+  return only.length ? only : list;
+});
+function pickAccount(code) {
+  pickedAccount.value = pickedAccount.value === code ? null : code;
+}
+
 async function load() {
   loading.value = true;
   error.value = "";
@@ -369,13 +380,21 @@ const journalTotals = computed(() => {
           <Button variant="secondary" class="h-11 flex-1 rounded-xl px-3 sm:flex-none sm:px-4" @click="ui.quickAction = 'transfer'"><ArrowLeftRight class="size-4" /> Transfer</Button>
         </div>
         <div class="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-3">
-          <div v-for="a in data.accounts" :key="a.code" class="min-w-0 rounded-xl bg-muted/60 p-3 sm:p-4">
+          <button
+            v-for="a in data.accounts"
+            :key="a.code"
+            type="button"
+            :aria-pressed="pickedAccount === a.code"
+            class="min-w-0 rounded-xl bg-muted/60 p-3 text-left transition-[transform,background-color,box-shadow] duration-150 active:scale-[0.98] sm:p-4"
+            :class="pickedAccount === a.code ? 'bg-background shadow-[inset_0_0_0_2px_var(--color-foreground)]' : ''"
+            @click="pickAccount(a.code)"
+          >
             <p class="truncate text-sm text-muted-foreground">{{ a.name }}</p>
             <p class="tabular mt-1 text-xl font-bold sm:text-2xl">{{ money(a.closing) }}</p>
             <p class="tabular mt-1 text-xs text-muted-foreground">Awal {{ money(a.opening) }} · Masuk {{ money(a.totalIn) }} · Keluar {{ money(a.totalOut) }}</p>
-          </div>
+          </button>
         </div>
-        <section v-for="a in data.accounts" :key="a.code">
+        <section v-for="a in shownAccounts" :key="a.code" :id="'akun-' + a.code" class="scroll-mt-20">
           <h3 class="text-lg font-semibold">{{ a.code }} {{ a.name }}</h3>
           <!-- HP: daftar ringkas -->
           <ul class="tabular mt-2 divide-y rounded-xl border text-[15px] md:hidden">
