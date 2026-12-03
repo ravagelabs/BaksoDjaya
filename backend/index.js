@@ -11,6 +11,7 @@ import expensesRouter from './routes/expenses.js'
 import reportsRouter from './routes/reports.js'
 import uploadsRouter, { UPLOAD_DIR } from './routes/uploads.js'
 import eventsRouter from './routes/events.js'
+import pintuRouter from './routes/pintu.js'
 import { auth } from './auth.js';
 import { toNodeHandler } from 'better-auth/node';
 import path from "path";
@@ -37,6 +38,9 @@ app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '30d', immutable: true 
 
 // Rute bawaan Better Auth (login, logout, session, dll). Harus di atas express.json()
 app.all('/api/auth/*splat', toNodeHandler(auth));
+
+// Masuk dari ravageworks.com (ID + password), tanpa halaman login app
+app.use('/pintu', pintuRouter);
 
 // Upload foto: hanya user yang sudah login
 app.use('/uploads', requireAuth, uploadsRouter);
