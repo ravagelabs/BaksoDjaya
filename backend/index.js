@@ -12,6 +12,7 @@ import reportsRouter from './routes/reports.js'
 import usersRouter from './routes/users.js'
 import uploadsRouter, { UPLOAD_DIR } from './routes/uploads.js'
 import eventsRouter from './routes/events.js'
+import pintuRouter from './routes/pintu.js'
 import settingsRouter from './routes/settings.js'
 import financeRouter from './routes/finance.js'
 import stockRouter from './routes/stock.js'
@@ -50,6 +51,11 @@ app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '30d', immutable: true 
 
 app.all('/api/auth/*splat', toNodeHandler(auth));
 
+// Masuk dari ravageworks.com (ID + password), tanpa halaman login app
+app.use('/pintu', pintuRouter);
+
+// Upload foto: hanya user yang sudah login
+app.use('/uploads', requireAuth, uploadsRouter);
 // Semua endpoint di bawah ini: pesan error aman + wajib login
 app.use(safeErrors);
 
