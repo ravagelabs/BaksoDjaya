@@ -29,16 +29,21 @@ const KITCHEN = {
   served: { label: "Disajikan", cls: "bg-muted text-muted-foreground" },
 };
 
+// Hanya respons dari permintaan terakhir yang dipakai, supaya ganti tab saat masih memuat
+// (atau update realtime yang datang bersamaan) tidak menampilkan daftar tab lain
+let loadSeq = 0;
 async function load() {
+  const seq = ++loadSeq;
   loading.value = true;
   error.value = "";
   try {
     const params = tab.value === "pending" ? "status=pending" : `status=paid&date=${todayISO()}`;
-    bills.value = (await api(`/bills?${params}`)).data;
+    const data = (await api(`/bills?${params}`)).data;
+    if (seq === loadSeq) bills.value = data;
   } catch (e) {
-    error.value = e.message;
+    if (seq === loadSeq) error.value = e.message;
   } finally {
-    loading.value = false;
+    if (seq === loadSeq) loading.value = false;
   }
 }
 
