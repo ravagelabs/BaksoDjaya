@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { OUTLET_TZ } from "@/lib/format";
 
 const open = defineModel("open", { type: Boolean, default: false });
 
@@ -26,7 +27,7 @@ const props = defineProps({
 
 const emit = defineEmits(["confirm-logout"]);
 
-const fmt = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
+const fmt = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: OUTLET_TZ });
 const formatDate = (d) => (d ? fmt.format(new Date(d)) : "-");
 
 const rupiah = new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 });

@@ -1,4 +1,4 @@
-import { rupiah, orderTypeLabel, PAYMENT_LABELS, OUTLET_NAME, optionsText, orderNo } from "@/lib/format";
+import { rupiah, orderTypeLabel, PAYMENT_LABELS, OUTLET_NAME, OUTLET_TZ, optionsText, orderNo } from "@/lib/format";
 
 // ESC/POS builder: raw printer commands for a 58mm receipt (32 chars per line, Font A)
 export function buildEscposReceipt(bill) {
@@ -39,7 +39,7 @@ export function buildEscposReceipt(bill) {
     return lines.map((l) => indent + l + "\n").join("");
   };
 
-  const date = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" })
+  const date = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: OUTLET_TZ })
     .format(new Date(bill.paid_at ?? bill.created_at));
 
   cmd(0x1b, 0x40);             // ESC @  init printer
@@ -119,7 +119,7 @@ export function buildOrderSlip(bill, { updated = false } = {}) {
     return lines.map((l) => indent + l + "\n").join("");
   };
 
-  const time = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" })
+  const time = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: OUTLET_TZ })
     .format(new Date(bill.sent_to_kitchen_at ?? bill.created_at ?? Date.now()));
   const where = bill.table_code ? `MEJA ${bill.table_code}` : orderTypeLabel(bill.order_type).toUpperCase();
 
