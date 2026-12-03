@@ -1,15 +1,33 @@
 <script setup>
-import { ref, computed, onMounted } from "vue";
-import { Pencil, Plus, Search } from "@lucide/vue";
+import { ref, computed, onMounted, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { Store, UsersRound, UtensilsCrossed } from "@lucide/vue";
+import OutletSection from "@/components/OutletSection.vue";
+import ResetSection from "@/components/ResetSection.vue";
+import { ChevronDown, ChevronRight, Pencil, Plus, Search } from "@lucide/vue";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import ProductFormDialog from "@/components/ProductFormDialog.vue";
 import { api } from "@/lib/api";
-import { formatRp, number, dateTime, splitName, assetUrl, OUTLET_NAME, OUTLET_BRANCH } from "@/lib/format";
+import { formatRp, number, dateTime, splitName, titleCase, OUTLET_NAME, OUTLET_BRANCH, paymentRows } from "@/lib/format";
+import MenuImage from "@/components/MenuImage.vue";
+import AccountsSection from "@/components/AccountsSection.vue";
 import { useCatalogStore } from "@/stores/catalog";
 import { useUiStore } from "@/stores/ui";
 
 const catalog = useCatalogStore();
 const ui = useUiStore();
+const route = useRoute();
+const router = useRouter();
+
+// Bagian pengaturan, diingat di URL (?bagian=akun) supaya bisa dibuka langsung
+const SECTIONS = [
+  { key: "menu", short: "Menu", label: "Menu", hint: "Harga, foto, stok", icon: UtensilsCrossed },
+  { key: "akun", short: "Akun", label: "Akun pengguna", hint: "Akun utama & admin", icon: UsersRound },
+  { key: "toko", short: "Toko", label: "Toko & logo", hint: "Logo di aplikasi & struk", icon: Store },
+];
+const section = ref(SECTIONS.some((x) => x.key === route.query.bagian) ? route.query.bagian : "menu");
+watch(section, (v) => router.replace({ query: { ...route.query, bagian: v === "menu" ? undefined : v } }));
 
 // ---- Menu ----
 const query = ref("");
@@ -28,9 +46,122 @@ const visible = computed(() => {
   const q = query.value.trim().toLowerCase();
   return catalog.products.filter((p) => {
     if (category.value !== "Semua" && (p.category || "Lainnya") !== category.value) return false;
-    return !q || p.name.toLowerCase().includes(q);
+    return !q || p.name.toLowerCase().includes(q) || (p.variant_group ?? "").toLowerCase().includes(q);
   });
 });
+
+// Kombinasi paket dan menu gabungan tampil sebagai satu kartu (sama seperti di Kasir).
+// Ketuk kartu -> daftar isinya, masing-masing bisa diubah atau di-set stok habis.
+const groupKey = (p) => (p.name.startsWith("PAKET ") ? p.name.split(" - ")[0] : p.variant_group || null);
+
+const cards = computed(() => {
+  const out = [];
+  const groups = new Map();
+  for (const p of visible.value) {
+    const key = groupKey(p);
+    if (!key) {
+      out.push({ single: true, key: `p${p.id}`, product: p });
+      continue;
+    }
+    let g = groups.get(key);
+    if (!g) {
+      const grid = catalog.gridProducts.find((x) => (x.isPaket || x.isVariant) && x.name === key);
+      g = { single: false, key: `g:${key}`, name: key, picture: grid?.picture ?? p.picture, category: p.category, items: [] };
+      groups.set(key, g);
+      out.push(g);
+    }
+    g.items.push(p);
+  }
+  return out;
+});
+
+const priceRange = (items) => {
+  const prices = items.map((i) => i.price);
+  const lo = Math.min(...prices);
+  const hi = Math.max(...prices);
+  return lo === hi ? formatRp(lo) : `${formatRp(lo)} – ${number.format(hi)}`;
+};
+const availableCount = (items) => items.filter((i) => i.is_available).length;
+
+// Nama di daftar isi grup: "PAKET SIJI - BAKSO URAT + MIE" -> "Bakso Urat + Mie"
+const memberName = (g, p) => {
+  const { title, detail } = splitName(p.name);
+  if (detail) return detail;
+  const prefix = g.name.toUpperCase() + " ";
+  return titleCase(p.name.toUpperCase().startsWith(prefix) ? p.name.slice(prefix.length) : title);
+};
+
+// Daftar sederhana: grup jadi judul kecil, isinya baris biasa. Harga & HPP diisi langsung di baris.
+// Grup (paket / menu gabungan) tampil SATU baris. Kalau semua pilihan yang dijual harganya sama,
+// harga & HPP cukup diisi sekali di baris itu (berlaku ke semua pilihan). Kalau beda, pilihannya tampil di bawahnya.
+const expanded = ref(new Set());
+function toggleExpand(key) {
+  const s = new Set(expanded.value);
+  s.has(key) ? s.delete(key) : s.add(key);
+  expanded.value = s;
+}
+const rows = computed(() => {
+  const out = [];
+  for (const c of cards.value) {
+    if (c.single) {
+      out.push({ kind: "item", key: c.key, p: c.product, name: splitName(c.product.name).title, sub: splitName(c.product.name).detail || c.product.category || "" });
+      continue;
+    }
+    const avail = c.items.filter((i) => i.is_available);
+    const base = avail.length ? avail : c.items;
+    const uniform = base.every((i) => i.price === base[0].price && (i.hpp ?? 0) === (base[0].hpp ?? 0));
+    const open = expanded.value.has(c.key) || !uniform;
+    out.push({
+      kind: "group",
+      key: c.key,
+      items: c.items,
+      base,
+      uniform,
+      open,
+      name: titleCase(c.name),
+      sub: !avail.length
+        ? "Semua stok habis"
+        : c.name.startsWith("PAKET ")
+          ? `${avail.length} pilihan dijual · harga & HPP berlaku untuk semua`
+          : avail.map((i) => memberName(c, i)).join(", "),
+      p: { id: c.key, picture: c.picture, price: base[0].price, hpp: base[0].hpp ?? 0, is_available: avail.length > 0 },
+      availCount: avail.length,
+    });
+    if (open) for (const p of c.items) out.push({ kind: "item", key: `p${p.id}`, p, name: memberName(c, p), sub: "", member: true });
+  }
+  return out;
+});
+
+// Simpan harga / HPP grup ke semua pilihannya sekaligus
+async function saveGroupMoney(r, field, e) {
+  const value = Number(String(e.target.value).replace(/\D/g, "")) || 0;
+  e.target.value = field === "hpp" && !value ? "" : rpInput(value);
+  if (value === Number(r.p[field] ?? 0) && r.items.every((i) => Number(i[field] ?? 0) === value)) return;
+  if (field === "price" && value <= 0) {
+    e.target.value = rpInput(r.p.price);
+    return ui.toast("Harga harus lebih dari 0", "error");
+  }
+  savingId.value = r.key;
+  try {
+    for (const i of r.items) {
+      if (Number(i[field] ?? 0) === value) continue;
+      const json = await api(`/products/${i.id}`, { method: "PATCH", body: { [field]: value } });
+      catalog.upsert(json.data);
+    }
+    ui.toast(`${field === "hpp" ? "HPP" : "Harga"} ${r.name} disimpan`);
+  } catch (err) {
+    ui.toast(err.message, "error");
+  } finally {
+    savingId.value = null;
+  }
+}
+
+const openGroupKey = ref(null);
+const openGroup = computed(() => cards.value.find((c) => c.key === openGroupKey.value) ?? null);
+
+async function setGroupAvailable(g, value) {
+  for (const p of g.items) if (p.is_available !== value) await toggleAvailable(p);
+}
 
 const showForm = ref(false);
 const editing = ref(null);
@@ -40,9 +171,53 @@ function openNew() {
   showForm.value = true;
 }
 
+// Dari tombol + di header: ?aksi=tambah langsung membuka form
+watch(
+  () => route.query.aksi,
+  (aksi) => {
+    if (aksi !== "tambah") return;
+    if (route.query.bagian === "akun") section.value = "akun"; // form akun dibuka oleh AccountsSection
+    else {
+      section.value = "menu";
+      openNew();
+      router.replace({ query: { ...route.query, aksi: undefined } });
+    }
+  },
+  { immediate: true }
+);
+
 function openEdit(p) {
   editing.value = p;
   showForm.value = true;
+}
+
+// Dari daftar isi grup: tutup daftar dulu supaya form tidak ketiban, baru buka form lengkap (foto/nama)
+function openEditFromGroup(p) {
+  openGroupKey.value = null;
+  setTimeout(() => openEdit(p), 180);
+}
+
+// Ubah harga / HPP langsung di daftar (simpan otomatis waktu selesai mengetik)
+const rpInput = (v) => number.format(Number(String(v ?? "").replace(/\D/g, "")) || 0);
+async function saveMoney(p, field, e) {
+  const value = Number(String(e.target.value).replace(/\D/g, "")) || 0;
+  e.target.value = field === "hpp" && !value ? "" : rpInput(value);
+  if (value === Number(p[field] ?? 0)) return;
+  if (field === "price" && value <= 0) {
+    e.target.value = rpInput(p.price);
+    return ui.toast("Harga harus lebih dari 0", "error");
+  }
+  savingId.value = p.id;
+  try {
+    const json = await api(`/products/${p.id}`, { method: "PATCH", body: { [field]: value } });
+    catalog.upsert(json.data);
+    ui.toast(field === "hpp" ? "HPP disimpan" : "Harga disimpan");
+  } catch (err) {
+    e.target.value = rpInput(p[field]);
+    ui.toast(err.message, "error");
+  } finally {
+    savingId.value = null;
+  }
 }
 
 const savingId = ref(null);
@@ -60,26 +235,8 @@ async function toggleAvailable(p) {
 
 const marginPct = (p) => (p.price ? Math.round(((p.price - (p.hpp ?? 0)) / p.price) * 100) : 0);
 
-// ---- Riwayat shift ----
-const shifts = ref([]);
-const shiftsLoading = ref(true);
-const shiftsError = ref("");
+onMounted(() => catalog.load(true));
 
-onMounted(async () => {
-  catalog.load(true);
-  try {
-    shifts.value = (await api("/shifts")).data;
-  } catch (e) {
-    shiftsError.value = e.message;
-  } finally {
-    shiftsLoading.value = false;
-  }
-});
-
-function duration(from, to) {
-  const m = Math.max(0, Math.floor((new Date(to) - new Date(from)) / 60000));
-  return m >= 60 ? `${Math.floor(m / 60)} jam ${m % 60} menit` : `${m} menit`;
-}
 </script>
 
 <template>
@@ -89,13 +246,32 @@ function duration(from, to) {
       <p class="text-sm text-muted-foreground">{{ OUTLET_NAME }} · {{ OUTLET_BRANCH }}</p>
     </div>
 
+    <!-- Pilih bagian pengaturan -->
+    <nav class="mt-5 grid grid-cols-3 gap-2 rounded-2xl bg-muted p-1.5 md:max-w-2xl" aria-label="Bagian pengaturan">
+      <button
+        v-for="sct in SECTIONS"
+        :key="sct.key"
+        type="button"
+        class="flex min-h-14 items-center justify-center gap-2.5 rounded-xl px-2 text-left transition md:justify-start md:px-4"
+        :class="section === sct.key ? 'bg-card shadow-xs' : 'text-muted-foreground hover:text-foreground'"
+        :aria-current="section === sct.key ? 'page' : undefined"
+        @click="section = sct.key"
+      >
+        <component :is="sct.icon" class="size-5 shrink-0" />
+        <span class="min-w-0">
+          <span class="block truncate text-[15px] font-semibold"><span class="md:hidden">{{ sct.short }}</span><span class="hidden md:inline">{{ sct.label }}</span></span>
+          <span class="hidden truncate text-xs text-muted-foreground md:block">{{ sct.hint }}</span>
+        </span>
+      </button>
+    </nav>
+
     <!-- Menu -->
-    <section class="mt-5">
+    <section v-if="section === 'menu'" class="mt-6">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 class="text-xl font-semibold">Menu</h2>
           <p class="text-sm text-muted-foreground">
-            {{ catalog.products.length }} menu · Ketuk kartu untuk mengubah. HPP dipakai untuk estimasi di Laporan.
+            Ketik harga dan HPP langsung di daftar, tersimpan otomatis.
           </p>
         </div>
         <Button class="h-12 rounded-xl px-5 text-base" @click="openNew"><Plus /> Tambah menu</Button>
@@ -120,7 +296,7 @@ function duration(from, to) {
             role="tab"
             :aria-selected="category === c"
             class="h-12 shrink-0 rounded-full px-5 text-[15px] transition-colors"
-            :class="category === c ? 'bg-primary font-semibold text-primary-foreground' : 'bg-muted text-foreground hover:bg-[#e9e9ec]'"
+            :class="category === c ? 'bg-primary font-semibold text-primary-foreground' : 'bg-muted text-foreground hover:bg-secondary'"
             @click="category = c"
           >
             {{ c }}
@@ -131,99 +307,144 @@ function duration(from, to) {
       <p v-if="catalog.loading && !catalog.products.length" class="mt-6 text-[15px] text-muted-foreground">Memuat menu...</p>
       <p v-else-if="catalog.error" class="mt-6 text-[15px] text-destructive">{{ catalog.error }}</p>
 
-      <div v-else class="mt-5 grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-5">
-        <!-- Kartu tambah -->
-        <button
-          type="button"
-          class="flex min-h-72 flex-col items-center justify-center gap-3 rounded-[18px] border-2 border-dashed border-primary/30 text-primary transition-colors hover:border-primary/60 hover:bg-secondary/50"
-          @click="openNew"
-        >
-          <span class="flex size-12 items-center justify-center rounded-full bg-secondary"><Plus class="size-6" /></span>
-          <span class="text-base font-semibold">Tambah menu</span>
-        </button>
-
-        <article
-          v-for="p in visible"
-          :key="p.id"
-          class="group flex flex-col overflow-hidden rounded-[18px] border bg-card p-2.5 transition hover:border-primary/30 hover:shadow-card"
-        >
-          <button type="button" class="flex flex-1 flex-col rounded-xl text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/40" @click="openEdit(p)">
-            <div class="relative overflow-hidden rounded-xl bg-[#f6efe7]">
-              <img
-                v-if="p.picture"
-                :src="assetUrl(p.picture)"
-                :alt="splitName(p.name).title"
-                class="aspect-[4/3] w-full object-cover"
-                :class="p.is_available ? '' : 'opacity-50 grayscale'"
-                loading="lazy"
-              />
-              <div v-else class="flex aspect-[4/3] w-full items-center justify-center text-sm text-muted-foreground">Belum ada foto</div>
-              <span
-                v-if="!p.is_available"
-                class="absolute top-2 left-2 rounded-full bg-card px-2.5 py-1 text-xs font-semibold shadow-xs"
-              >
-                Stok habis
-              </span>
-              <span class="absolute top-2 right-2 flex size-9 items-center justify-center rounded-full bg-card/90 text-muted-foreground opacity-0 shadow-xs transition group-hover:opacity-100">
-                <Pencil class="size-4" />
-              </span>
-            </div>
-            <p class="mt-3 px-1.5 text-[17px] font-semibold leading-snug">{{ splitName(p.name).title }}</p>
-            <p v-if="splitName(p.name).detail" class="px-1.5 text-sm text-muted-foreground">{{ splitName(p.name).detail }}</p>
-            <p class="mt-1 px-1.5 text-sm text-muted-foreground">{{ p.category || "Tanpa kategori" }}</p>
-            <div class="tabular mt-2 flex items-baseline justify-between px-1.5">
-              <span class="text-[15px] font-semibold">{{ formatRp(p.price) }}</span>
-              <span class="text-xs text-muted-foreground">HPP {{ number.format(p.hpp ?? 0) }} · {{ marginPct(p) }}%</span>
-            </div>
-          </button>
-
-          <div class="mt-3 flex items-center justify-between border-t px-1.5 pt-2.5">
-            <span class="text-sm" :class="p.is_available ? 'text-foreground' : 'text-muted-foreground'">
-              {{ p.is_available ? "Tersedia" : "Stok habis" }}
-            </span>
+      <div v-else class="mt-5 overflow-hidden rounded-2xl border bg-card">
+        <!-- Judul kolom (layar lebar) -->
+        <div class="hidden grid-cols-[minmax(0,1fr)_150px_150px_120px_64px_44px] items-center gap-3 border-b bg-muted/50 px-4 py-2.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase md:grid">
+          <span>Menu</span><span class="text-right">Harga jual</span><span class="text-right">HPP (modal)</span><span class="text-right">Untung</span><span class="text-center">Ada</span><span></span>
+        </div>
+        <template v-for="r in rows" :key="r.key">
+          <!-- Baris menu -->
+          <div
+            class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-b px-4 py-3 last:border-b-0 md:grid-cols-[minmax(0,1fr)_150px_150px_120px_64px_44px]"
+            :class="[r.p.is_available ? '' : 'bg-muted/40', r.member ? 'bg-muted/25' : '']"
+          >
             <button
               type="button"
-              role="switch"
-              :aria-checked="p.is_available"
-              :aria-label="`${splitName(p.name).title} tersedia`"
-              class="relative inline-flex h-8 w-14 items-center rounded-full transition-colors disabled:opacity-50"
-              :class="p.is_available ? 'bg-primary' : 'bg-[#d8d8dc]'"
-              :disabled="savingId === p.id"
-              @click="toggleAvailable(p)"
+              class="flex min-w-0 items-center gap-3 text-left"
+              :class="r.member ? 'pl-6 md:pl-8' : ''"
+              :title="r.kind === 'group' ? 'Lihat pilihan' : 'Ubah foto / nama'"
+              @click="r.kind === 'group' ? toggleExpand(r.key) : openEdit(r.p)"
             >
-              <span class="inline-block size-6 rounded-full bg-white shadow transition-transform" :class="p.is_available ? 'translate-x-7' : 'translate-x-1'" />
+              <span v-if="!r.member" class="size-11 shrink-0 overflow-hidden rounded-lg bg-[#f6efe7]">
+                <MenuImage :src="r.p.picture" :name="r.name" :class="r.p.is_available ? '' : 'opacity-50 grayscale'" />
+              </span>
+              <span class="min-w-0">
+                <span class="block truncate text-[15px] font-semibold" :class="r.p.is_available ? '' : 'text-muted-foreground'">{{ r.name }}</span>
+                <span v-if="r.kind === 'group' || r.sub || !r.p.is_available" class="block truncate text-xs text-muted-foreground">
+                  {{ r.kind === "group" ? r.sub : r.p.is_available ? r.sub : "Stok habis" }}
+                </span>
+              </span>
+            </button>
+            <!-- HP: tombol tersedia di kanan nama (grup: buka/tutup pilihan) -->
+            <button
+              v-if="r.kind === 'group'"
+              type="button"
+              class="flex h-8 items-center gap-1 rounded-full bg-muted px-3 text-sm font-semibold md:hidden"
+              :aria-expanded="r.open"
+              @click="toggleExpand(r.key)"
+            >
+              {{ r.availCount }}/{{ r.items.length }} <ChevronDown class="size-4 transition-transform" :class="r.open ? 'rotate-180' : ''" />
+            </button>
+            <button
+              v-else
+              type="button"
+              role="switch"
+              :aria-checked="r.p.is_available"
+              :aria-label="`${r.name} tersedia`"
+              class="relative inline-flex h-8 w-14 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 md:hidden"
+              :class="r.p.is_available ? 'bg-primary' : 'bg-[#d6d3ce]'"
+              :disabled="savingId === r.p.id"
+              @click="toggleAvailable(r.p)"
+            >
+              <span class="inline-block size-6 rounded-full bg-white shadow transition-transform" :class="r.p.is_available ? 'translate-x-7' : 'translate-x-1'" />
+            </button>
+            <div v-if="r.kind === 'group' && !r.uniform" class="col-span-2 text-sm text-muted-foreground md:col-span-3 md:text-right">
+              Harga beda per pilihan, isi di bawah
+            </div>
+            <div v-else class="col-span-2 grid grid-cols-2 gap-2 md:contents">
+              <label class="flex h-11 items-center gap-2 rounded-xl bg-muted px-3 focus-within:ring-2 focus-within:ring-ring/40">
+                <span class="text-xs font-semibold text-muted-foreground md:hidden">Harga</span>
+                <span class="hidden text-sm text-muted-foreground md:inline">Rp</span>
+                <input
+                  class="tabular min-w-0 flex-1 bg-transparent text-right text-[15px] font-semibold outline-none"
+                  inputmode="numeric"
+                  :aria-label="`Harga jual ${r.name}`"
+                  :value="rpInput(r.p.price)"
+                  @focus="$event.target.select()"
+                  @keydown.enter="$event.target.blur()"
+                  @blur="r.kind === 'group' ? saveGroupMoney(r, 'price', $event) : saveMoney(r.p, 'price', $event)"
+                />
+              </label>
+              <label
+                class="flex h-11 items-center gap-2 rounded-xl px-3 focus-within:ring-2 focus-within:ring-ring/40"
+                :class="(r.p.hpp ?? 0) > 0 ? 'bg-muted' : 'bg-warning-soft'"
+              >
+                <span class="text-xs font-semibold text-muted-foreground md:hidden">HPP</span>
+                <span class="hidden text-sm text-muted-foreground md:inline">Rp</span>
+                <input
+                  class="tabular min-w-0 flex-1 bg-transparent text-right text-[15px] font-semibold outline-none placeholder:font-normal placeholder:text-warning"
+                  inputmode="numeric"
+                  placeholder="isi"
+                  :aria-label="`HPP ${r.name}`"
+                  :value="(r.p.hpp ?? 0) > 0 ? rpInput(r.p.hpp) : ''"
+                  @focus="$event.target.select()"
+                  @keydown.enter="$event.target.blur()"
+                  @blur="r.kind === 'group' ? saveGroupMoney(r, 'hpp', $event) : saveMoney(r.p, 'hpp', $event)"
+                />
+              </label>
+            </div>
+            <span v-if="!(r.kind === 'group' && !r.uniform)" class="tabular hidden text-right text-sm md:block" :class="(r.p.hpp ?? 0) > 0 ? '' : 'text-muted-foreground'">
+              <template v-if="(r.p.hpp ?? 0) > 0">{{ number.format(r.p.price - r.p.hpp) }} <span class="text-muted-foreground">· {{ marginPct(r.p) }}%</span></template>
+              <template v-else>–</template>
+            </span>
+            <div class="hidden justify-center md:flex">
+              <button
+                v-if="r.kind === 'group'"
+                type="button"
+                class="flex h-8 items-center gap-1 rounded-full bg-muted px-2.5 text-sm font-semibold hover:bg-secondary"
+                :aria-expanded="r.open"
+                :title="r.open ? 'Tutup pilihan' : 'Lihat pilihan'"
+                @click="toggleExpand(r.key)"
+              >
+                {{ r.availCount }}/{{ r.items.length }} <ChevronDown class="size-4 transition-transform" :class="r.open ? 'rotate-180' : ''" />
+              </button>
+              <button
+                v-else
+                type="button"
+                role="switch"
+                :aria-checked="r.p.is_available"
+                :aria-label="`${r.name} tersedia`"
+                class="relative inline-flex h-8 w-14 shrink-0 items-center rounded-full transition-colors disabled:opacity-50"
+                :class="r.p.is_available ? 'bg-primary' : 'bg-[#d6d3ce]'"
+                :disabled="savingId === r.p.id"
+                @click="toggleAvailable(r.p)"
+              >
+                <span class="inline-block size-6 rounded-full bg-white shadow transition-transform" :class="r.p.is_available ? 'translate-x-7' : 'translate-x-1'" />
+              </button>
+            </div>
+            <button
+              type="button"
+              class="hidden size-10 items-center justify-center rounded-full text-muted-foreground hover:bg-muted md:flex"
+              :aria-label="`Ubah foto dan nama ${r.name}`"
+              title="Ubah foto / nama"
+              @click="openEdit(r.kind === 'group' ? r.base[0] : r.p)"
+            >
+              <Pencil class="size-4" />
             </button>
           </div>
-        </article>
+        </template>
       </div>
       <p v-if="!catalog.loading && catalog.products.length && !visible.length" class="mt-4 text-[15px] text-muted-foreground">
         Menu tidak ditemukan.
       </p>
     </section>
 
-    <!-- Riwayat shift -->
-    <section class="mt-10 rounded-[20px] bg-muted/50 p-6">
-      <h2 class="text-xl font-semibold">Riwayat shift</h2>
-      <p class="text-sm text-muted-foreground">10 shift terakhir dan penjualannya.</p>
-      <p v-if="shiftsLoading" class="mt-4 text-[15px] text-muted-foreground">Memuat shift...</p>
-      <p v-else-if="shiftsError" class="mt-4 text-[15px] text-destructive">{{ shiftsError }}</p>
-      <p v-else-if="!shifts.length" class="mt-4 text-[15px] text-muted-foreground">Belum ada shift tersimpan.</p>
-      <ul v-else class="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        <li v-for="s in shifts" :key="s.id" class="rounded-xl bg-card p-5">
-          <div class="flex items-baseline justify-between">
-            <span class="text-lg font-semibold">Shift #{{ s.id }}</span>
-            <span class="text-sm text-muted-foreground">{{ duration(s.created_at, s.ended_at) }}</span>
-          </div>
-          <p class="text-sm text-muted-foreground">{{ dateTime(s.created_at) }} – {{ dateTime(s.ended_at) }}</p>
-          <dl class="tabular mt-3 grid grid-cols-4 gap-2 text-sm">
-            <div><dt class="text-muted-foreground">Tunai</dt><dd>{{ number.format(s.cash) }}</dd></div>
-            <div><dt class="text-muted-foreground">Kartu</dt><dd>{{ number.format(s.card) }}</dd></div>
-            <div><dt class="text-muted-foreground">QRIS</dt><dd>{{ number.format(s.qris) }}</dd></div>
-            <div><dt class="text-muted-foreground">Total</dt><dd class="font-semibold">{{ number.format(s.total) }}</dd></div>
-          </dl>
-        </li>
-      </ul>
-    </section>
+    <!-- Riwayat shift pindah ke menu Shift -->
+
+    <AccountsSection v-if="section === 'akun'" />
+    <OutletSection v-if="section === 'toko'" />
+    <ResetSection v-if="section === 'toko'" />
+
 
     <ProductFormDialog v-model:open="showForm" :product="editing" />
   </div>

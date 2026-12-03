@@ -1,12 +1,13 @@
 import db from "../db/db.js";
 
-const COLUMNS = 'id, name, price, picture, category, description, hpp, is_available';
+const COLUMNS = 'id, name, price, picture, category, description, hpp, is_available, variant_group, group_picture';
 
 export const getProducts = async () => {
     try {
         const query = `
             SELECT ${COLUMNS}
             FROM product
+            WHERE archived_at IS NULL
             ORDER BY id ASC;
         `;
         
@@ -34,8 +35,8 @@ export const createProduct = async (input) => {
     if (input.hpp !== undefined && !isMoney(input.hpp)) throw new Error('HPP harus angka 0 atau lebih.');
 
     return await db.one(
-        `INSERT INTO product (name, price, hpp, category, description, picture, is_available)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+        `INSERT INTO product (name, price, hpp, category, description, picture, is_available, variant_group)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          RETURNING ${COLUMNS};`,
         [
             name,
@@ -45,6 +46,7 @@ export const createProduct = async (input) => {
             text(input.description) || null,
             text(input.picture) || '',
             typeof input.is_available === 'boolean' ? input.is_available : true,
+            text(input.variant_group) || null,
         ]
     );
 };
@@ -63,7 +65,9 @@ export const updateProduct = async (id, input) => {
             category = CASE WHEN $5::boolean THEN $6 ELSE category END,
             description = CASE WHEN $7::boolean THEN $8 ELSE description END,
             picture = COALESCE($9, picture),
-            is_available = COALESCE($10, is_available)
+            is_available = COALESCE($10, is_available),
+            variant_group = CASE WHEN $11::boolean THEN $12 ELSE variant_group END,
+            group_picture = CASE WHEN $13::boolean THEN $14 ELSE group_picture END
         WHERE id = $1
         RETURNING ${COLUMNS};
     `;
@@ -79,8 +83,23 @@ export const updateProduct = async (id, input) => {
         text(input.description) || null,
         typeof input.picture === 'string' ? input.picture.trim() : null,
         typeof input.is_available === 'boolean' ? input.is_available : null,
+        input.variant_group !== undefined,
+        text(input.variant_group) || null,
+        input.group_picture !== undefined,
+        text(input.group_picture) || null,
     ]);
 
     if (!product) throw new Error(`Product #${id} not found.`);
     return product;
+};
+
+// Hapus menu dari kasir. Disimpan sebagai arsip supaya transaksi lama tetap bisa dibaca.
+export const archiveProduct = async (id) => {
+    const row = await db.oneOrNone(
+        `UPDATE product SET archived_at = now(), is_available = false
+         WHERE id = $1 AND archived_at IS NULL RETURNING id;`,
+        [id]
+    );
+    if (!row) throw new Error(`Product #${id} not found.`);
+    return row;
 };

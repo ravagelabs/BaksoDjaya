@@ -4,9 +4,10 @@ import { useRouter } from "vue-router";
 import { ArrowLeft } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
 import PrintPopup from "@/components/PrintPopup.vue";
+import NumberPickerDialog from "@/components/NumberPickerDialog.vue";
 import { api } from "@/lib/api";
-import { formatRp, number, orderNo, orderTypeLabel, splitName, optionsText } from "@/lib/format";
-import { printBill } from "@/lib/receipt";
+import { formatRp, number, orderNo, orderTypeLabel, splitName, optionsText, PAYMENT_LABELS, PAYMENT_METHODS, BANK_ACCOUNT, lineTotal, discountLabel } from "@/lib/format";
+import { printBill, printKitchenSlip } from "@/lib/receipt";
 import { useOrderStore } from "@/stores/order";
 import { useUiStore } from "@/stores/ui";
 
@@ -19,12 +20,16 @@ onMounted(() => {
   if (order.isEmpty) router.replace("/transaksi");
 });
 
-const METHODS = [
-  { value: "cash", label: "Tunai" },
-  { value: "qris", label: "QRIS" },
-  { value: "card", label: "Kartu" },
-];
-const method = ref("cash");
+const METHODS = PAYMENT_METHODS.map((value) => ({ value, label: PAYMENT_LABELS[value] }));
+const method = ref("qris");
+
+// Petunjuk singkat untuk metode non-tunai
+const METHOD_HINT = {
+  qris: "Tunjukkan QRIS ke pelanggan, lalu konfirmasi setelah pembayaran masuk.",
+  transfer: "Minta pelanggan transfer ke rekening di bawah, cek mutasi, lalu konfirmasi setelah dana masuk.",
+  gofood: "Pesanan GoFood: pembayaran diselesaikan lewat aplikasi GoFood.",
+  grabfood: "Pesanan GrabFood: pembayaran diselesaikan lewat aplikasi GrabFood.",
+};
 
 // ---- Tunai: uang diterima, nominal cepat, kembalian ----
 const received = ref("");
@@ -71,7 +76,7 @@ const error = ref("");
 
 const meta = computed(() =>
   [
-    order.table ? `Meja ${order.table.code}` : null,
+    order.table ? `No. ${order.table.code}` : null,
     orderTypeLabel(order.orderType),
     order.customer?.name,
     ui.user?.name?.split(" ")[0],
@@ -85,22 +90,51 @@ async function confirm() {
   error.value = "";
   try {
     const wasInKitchen = Boolean(order.kitchenStatus);
+    const hadNumber = Boolean(order.table);
+    const takeaway = order.orderType === "pickup"; // bungkus tidak perlu nomor pager
     const id = await order.pay(ui.user.id, method.value);
     order.reset();
-    ui.toast(wasInKitchen ? `Pesanan ${orderNo(id)} lunas` : `Pesanan ${orderNo(id)} lunas dan dikirim ke dapur`);
+    ui.toast(wasInKitchen ? `Pesanan ${orderNo(id)} lunas` : `Pesanan ${orderNo(id)} lunas dan masuk dapur`);
     received.value = "";
-    showPrint.value = true;
-    printLoading.value = true;
-    printError.value = "";
-    try {
-      printData.value = (await api(`/bills/${id}`)).data;
-    } catch (e) {
-      printError.value = e.message;
-    } finally {
-      printLoading.value = false;
-    }
+    paidId.value = id;
+    // Setelah lunas: makan di tempat beri nomor pager dulu (bungkus langsung struk), baru struk dan nota dapur (supaya nomornya ikut tercetak)
+    if (hadNumber || takeaway) openPrint();
+    else showNumber.value = true;
   } catch (e) {
     error.value = e.message;
+  }
+}
+
+async function copyAccount() {
+  try {
+    await navigator.clipboard.writeText(BANK_ACCOUNT);
+    ui.toast("Nomor rekening disalin");
+  } catch {
+    ui.toast(`No. rekening: ${BANK_ACCOUNT}`);
+  }
+}
+
+// ---- Setelah lunas: nomor pager, lalu struk ----
+const paidId = ref(null);
+const showNumber = ref(false);
+
+function afterNumber(table) {
+  showNumber.value = false;
+  if (table) ui.toast(`Nomor ${table.code} untuk pesanan ${orderNo(paidId.value)}`);
+  openPrint();
+}
+
+
+async function openPrint() {
+  showPrint.value = true;
+  printLoading.value = true;
+  printError.value = "";
+  try {
+    printData.value = (await api(`/bills/${paidId.value}`)).data;
+  } catch (e) {
+    printError.value = e.message;
+  } finally {
+    printLoading.value = false;
   }
 }
 
@@ -131,7 +165,10 @@ function closePrint(open) {
         <ul class="mt-4 flex flex-col gap-3">
           <li v-for="line in order.lines" :key="line.key" class="tabular grid grid-cols-[1fr_auto] gap-x-6 text-[15px]">
             <span>{{ line.qty }}x {{ splitName(line.name).title }}</span>
-            <span class="text-right">{{ number.format(line.price * line.qty) }}</span>
+            <span class="text-right">
+              <span v-if="line.discount_pct" class="mr-1.5 text-xs text-muted-foreground line-through">{{ number.format(line.price * line.qty) }}</span>{{ number.format(lineTotal(line)) }}
+            </span>
+            <span v-if="line.discount_pct" class="col-span-2 text-xs font-semibold text-success">{{ discountLabel(line.discount_pct) }}</span>
             <span
               v-if="splitName(line.name).detail || line.options?.length || line.note"
               class="col-span-2 text-xs text-muted-foreground"
@@ -154,14 +191,14 @@ function closePrint(open) {
       <!-- Metode -->
       <section class="flex flex-col">
         <h2 class="text-lg font-semibold">Metode pembayaran</h2>
-        <div class="mt-3 grid grid-cols-3 gap-3" role="radiogroup" aria-label="Metode pembayaran">
+        <div class="mt-3 grid grid-cols-3 gap-2.5 xl:grid-cols-5" role="radiogroup" aria-label="Metode pembayaran">
           <button
             v-for="m in METHODS"
             :key="m.value"
             type="button"
             role="radio"
             :aria-checked="method === m.value"
-            class="h-12 rounded-xl border px-4 text-left text-base transition-colors"
+            class="h-12 rounded-xl border px-3 text-center text-[15px] transition-colors"
             :class="method === m.value ? 'border-primary bg-secondary font-semibold text-primary' : 'bg-card hover:bg-muted/50'"
             @click="method = m.value"
           >
@@ -187,7 +224,7 @@ function closePrint(open) {
           <div class="mt-3 grid grid-cols-3 gap-3">
             <button
               type="button"
-              class="h-11 rounded-full bg-secondary px-4 text-left text-sm font-semibold text-primary hover:bg-[#e6ddf4]"
+              class="h-11 rounded-full bg-secondary px-4 text-left text-sm font-semibold text-primary hover:bg-secondary-hover"
               @click="setReceived(order.total)"
             >
               Uang pas
@@ -196,7 +233,7 @@ function closePrint(open) {
               v-for="v in quickAmounts"
               :key="v"
               type="button"
-              class="tabular h-11 rounded-full bg-secondary px-4 text-left text-sm font-semibold text-primary hover:bg-[#e6ddf4]"
+              class="tabular h-11 rounded-full bg-secondary px-4 text-left text-sm font-semibold text-primary hover:bg-secondary-hover"
               @click="setReceived(v)"
             >
               {{ formatRp(v) }}
@@ -212,19 +249,22 @@ function closePrint(open) {
           </div>
         </template>
 
-        <p v-else-if="method === 'qris'" class="mt-5 rounded-2xl bg-muted/60 px-5 py-4 text-[15px]">
-          Tunjukkan QRIS ke pelanggan, lalu konfirmasi setelah pembayaran masuk.
-        </p>
-        <p v-else class="mt-5 rounded-2xl bg-muted/60 px-5 py-4 text-[15px]">
-          Proses kartu di mesin EDC, lalu konfirmasi setelah transaksi berhasil.
-        </p>
+        <div v-else class="mt-5 rounded-2xl bg-muted/60 px-5 py-4 text-[15px]">
+          <p>{{ METHOD_HINT[method] }}</p>
+          <div v-if="method === 'transfer'" class="mt-3 flex items-center justify-between gap-3 rounded-xl bg-card px-4 py-3">
+            <span>
+              <span class="block text-sm text-muted-foreground">No. rekening</span>
+              <span class="tabular block text-2xl font-bold tracking-wide">{{ BANK_ACCOUNT }}</span>
+            </span>
+            <button type="button" class="h-10 shrink-0 rounded-full bg-secondary px-4 text-sm font-semibold hover:bg-secondary-hover" @click="copyAccount">Salin</button>
+          </div>
+        </div>
 
         <p v-if="error" class="mt-4 text-sm text-destructive">{{ error }}</p>
 
         <Button class="mt-5 h-13 justify-start rounded-xl px-5 text-base font-semibold" :disabled="!canConfirm" @click="confirm">
           {{ order.saving ? "Memproses..." : "Konfirmasi pembayaran" }}
         </Button>
-        <p class="mt-2 text-xs text-muted-foreground">QRIS: selesai hanya setelah status pembayaran terverifikasi.</p>
       </section>
     </div>
 
@@ -234,7 +274,11 @@ function closePrint(open) {
       :loading="printLoading"
       :error="printError"
       @update:open="closePrint"
+      kitchen
+      sequential
       @print-bill="printBill(printData)"
+      @print-kitchen="printKitchenSlip(printData)"
     />
+    <NumberPickerDialog :open="showNumber" :bill-id="paidId" @picked="afterNumber" @skip="afterNumber(null)" />
   </div>
 </template>

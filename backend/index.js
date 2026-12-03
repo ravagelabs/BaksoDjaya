@@ -9,16 +9,24 @@ import modifiersRouter from './routes/modifiers.js'
 import tablesRouter from './routes/tables.js'
 import expensesRouter from './routes/expenses.js'
 import reportsRouter from './routes/reports.js'
+import usersRouter from './routes/users.js'
 import uploadsRouter, { UPLOAD_DIR } from './routes/uploads.js'
 import eventsRouter from './routes/events.js'
 import pintuRouter from './routes/pintu.js'
+import settingsRouter from './routes/settings.js'
+import financeRouter from './routes/finance.js'
+import stockRouter from './routes/stock.js'
 import { auth } from './auth.js';
 import { toNodeHandler } from 'better-auth/node';
+import { requireAuth, requireRole, safeErrors } from './lib/http.js';
+import { runMigrations } from './lib/migrate.js';
+import agentRouter from './lib/agent.js';
 import path from "path";
 import { fileURLToPath } from "url";
-import { requireAuth } from './lib/requireAuth.js';
 
 const app = express();
+
+app.disable('x-powered-by');
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -31,12 +39,16 @@ app.use(cors({
     credentials: true,
 }))
 
+// Verifikasi aplikasi Android (Ravage POS dari PWABuilder): tanpa ini app menampilkan address bar browser
+app.get('/.well-known/assetlinks.json', (req, res) => {
+    res.type('application/json').sendFile(path.join(__dirname, 'well-known', 'assetlinks.json'));
+});
+
 app.use(express.static(path.join(__dirname, 'dist')));
 
-// Foto menu yang di-upload dari halaman Pengaturan (file statis tetap publik agar <img> bisa tampil)
+// Foto menu yang di-upload dari halaman Pengaturan
 app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '30d', immutable: true }));
 
-// Rute bawaan Better Auth (login, logout, session, dll). Harus di atas express.json()
 app.all('/api/auth/*splat', toNodeHandler(auth));
 
 // Masuk dari ravageworks.com (ID + password), tanpa halaman login app
@@ -44,31 +56,66 @@ app.use('/pintu', pintuRouter);
 
 // Upload foto: hanya user yang sudah login
 app.use('/uploads', requireAuth, uploadsRouter);
+// Semua endpoint di bawah ini: pesan error aman + wajib login
+app.use(safeErrors);
+
+// Bot agen (header X-Agent-Key): hanya POST /expenses dan GET /reports/daily.
+// Harus di atas requireAuth. Request tanpa header ini lanjut ke alur login biasa.
+app.use(agentRouter);
+
+// Pengaturan toko (logo): GET publik untuk halaman login, PUT dicek di route
+app.use('/settings', settingsRouter);
+
+const API_PATHS = ['/finance', '/uploads', '/products', '/bills', '/customers', '/shifts', '/modifiers', '/tables', '/expenses', '/reports', '/events', '/users', '/stock'];
+app.use(API_PATHS, requireAuth);
+
+// Khusus pengelola (owner): ubah menu & foto, laporan/HPP, biaya, riwayat shift
+const WRITE = ['POST', 'PUT', 'PATCH', 'DELETE'];
+app.use('/uploads', requireRole());
+app.use(['/products', '/modifiers'], requireRole(undefined, WRITE));
+app.use(['/reports', '/expenses', '/users', '/finance'], requireRole());
+// Batalkan pesanan: akun utama semua pesanan; admin hanya pesanan yang masih di dapur (dicek di route)
+// /shifts: semua akun (karyawan hanya melihat shift miliknya, dicek di route)
+
+app.use('/uploads', uploadsRouter);
 
 app.use(express.json());
 
-app.use('/products', requireAuth, productsRouter);
+app.use('/products', productsRouter);
 
-app.use('/bills', requireAuth, billsRouter);
+app.use('/bills', billsRouter);
 
-app.use('/customers', requireAuth, customersRouter);
+app.use('/customers', customersRouter);
 
-app.use('/shifts', requireAuth, shiftsRouter);
+app.use('/shifts', shiftsRouter);
 
-app.use('/modifiers', requireAuth, modifiersRouter);
+app.use('/modifiers', modifiersRouter);
 
-app.use('/tables', requireAuth, tablesRouter);
+app.use('/tables', tablesRouter);
 
-app.use('/expenses', requireAuth, expensesRouter);
+app.use('/expenses', expensesRouter);
 
-app.use('/reports', requireAuth, reportsRouter);
+app.use('/reports', reportsRouter);
+
+app.use('/users', usersRouter);
+
+app.use('/finance', financeRouter);
+
+app.use('/stock', stockRouter);
 
 // Update realtime untuk layar Dapur, Meja, dan Transaksi
-app.use('/events', requireAuth, eventsRouter);
+app.use('/events', eventsRouter);
 
 app.get('{*splat}', (req, res) => {
     res.sendFile(path.join(__dirname, 'dist', 'index.html'));
 });
+
+// Pastikan struktur database selalu terbaru sebelum menerima request
+try {
+    await runMigrations();
+} catch (err) {
+    console.error('Migrasi database gagal. Server tetap jalan, tapi sebagian fitur bisa error:', err);
+}
 
 app.listen(3000, () => {
         console.log(`Listening on PORT 3000`)

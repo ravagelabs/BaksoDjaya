@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import { ref, computed } from "vue";
 import { api } from "@/lib/api";
+import { lineTotal } from "@/lib/format";
 
 // Kunci baris keranjang: produk + opsi + catatan. Item sama dengan opsi berbeda jadi baris terpisah.
 const lineKey = (productId, options, note) =>
@@ -12,14 +13,17 @@ export const useOrderStore = defineStore("order", () => {
   const lines = ref([]); // { key, product_id, name, category, price, qty, note, options }
   const customer = ref(null);
   const table = ref(null); // { id, code }
-  const orderType = ref("dine_in");
+  // null = belum dipilih; kasir wajib memilih Dine-in / Take away sebelum bayar
+  const orderType = ref(null);
   const guests = ref(null);
   const note = ref("");
   const kitchenStatus = ref(null);
   const dirty = ref(false);
   const saving = ref(false);
 
-  const subtotal = computed(() => lines.value.reduce((sum, l) => sum + l.price * l.qty, 0));
+  const subtotal = computed(() => lines.value.reduce((sum, l) => sum + lineTotal(l), 0));
+  // Total potongan dari diskon per item (untuk ditampilkan)
+  const discountTotal = computed(() => lines.value.reduce((sum, l) => sum + (l.price * l.qty - lineTotal(l)), 0));
   const tax = computed(() => 0); // Pajak / biaya mengikuti pengaturan outlet; belum ada pengaturannya
   const total = computed(() => subtotal.value + tax.value);
   const itemCount = computed(() => lines.value.reduce((sum, l) => sum + l.qty, 0));
@@ -45,8 +49,28 @@ export const useOrderStore = defineStore("order", () => {
         qty,
         note: cleanNote,
         options,
+        discount_pct: 0,
       });
     touch();
+  }
+
+  // Diskon per item 0-100% (100 = gratis). Baris dengan diskon berbeda tidak digabung.
+  function setDiscount(key, pct) {
+    const line = lines.value.find((l) => l.key === key);
+    if (!line) return;
+    const d = Math.min(100, Math.max(0, Math.round(Number(pct) || 0)));
+    const base = line.key.replace(/\|d\d+$/, "");
+    const newKey = d ? `${base}|d${d}` : base;
+    const twin = lines.value.find((l) => l.key === newKey && l !== line);
+    if (twin) {
+      twin.qty += line.qty;
+      lines.value = lines.value.filter((l) => l !== line);
+    } else {
+      line.discount_pct = d;
+      line.key = newKey;
+    }
+    touch();
+    return newKey;
   }
 
   function changeQty(key, delta) {
@@ -55,6 +79,34 @@ export const useOrderStore = defineStore("order", () => {
     line.qty += delta;
     if (line.qty <= 0) lines.value = lines.value.filter((l) => l.key !== key);
     touch();
+  }
+
+  function replaceLine(oldKey, { product, qty = 1, options = [], note: itemNote = "" }) {
+    const index = lines.value.findIndex((l) => l.key === oldKey);
+    if (index === -1) return addLine({ product, qty, options, note: itemNote });
+    const extras = options.reduce((s, o) => s + (o.price || 0), 0);
+    const cleanNote = itemNote.trim() || null;
+    const d = lines.value[index].discount_pct || 0; // diskon baris lama tetap dipakai
+    const key = lineKey(product.id, options, cleanNote) + (d ? `|d${d}` : "");
+    const twin = lines.value.find((l) => l.key === key && l.key !== oldKey);
+    if (twin) {
+      twin.qty += qty;
+      lines.value.splice(index, 1);
+    } else {
+      lines.value.splice(index, 1, {
+        key,
+        product_id: product.id,
+        name: product.name,
+        category: product.category,
+        price: product.price + extras,
+        qty,
+        note: cleanNote,
+        options,
+        discount_pct: d,
+      });
+    }
+    touch();
+    return key;
   }
 
   function removeLine(key) {
@@ -94,7 +146,7 @@ export const useOrderStore = defineStore("order", () => {
     lines.value = [];
     customer.value = null;
     table.value = null;
-    orderType.value = "dine_in";
+    orderType.value = null;
     guests.value = null;
     note.value = "";
     kitchenStatus.value = null;
@@ -109,7 +161,8 @@ export const useOrderStore = defineStore("order", () => {
     const merged = new Map();
     for (const i of bill.billItems) {
       const options = Array.isArray(i.options) ? i.options : [];
-      const key = lineKey(i.product_id, options, i.note);
+      const d = Number(i.discount_pct) || 0;
+      const key = lineKey(i.product_id, options, i.note) + (d ? `|d${d}` : "");
       const existing = merged.get(key);
       if (existing) existing.qty += i.qty;
       else
@@ -117,10 +170,11 @@ export const useOrderStore = defineStore("order", () => {
           key,
           product_id: i.product_id,
           name: i.name,
-          price: i.price,
+          price: Number(i.price) || 0,
           qty: i.qty,
           note: i.note,
           options,
+          discount_pct: d,
         });
     }
     lines.value = [...merged.values()];
@@ -148,15 +202,16 @@ export const useOrderStore = defineStore("order", () => {
       employeeId,
       grandTotal: total.value,
       tableId: table.value?.id ?? null,
-      orderType: orderType.value,
+      orderType: orderType.value ?? "dine_in",
       guests: guests.value,
       note: note.value,
-      billItems: lines.value.map(({ product_id, price, qty, note: n, options }) => ({
+      billItems: lines.value.map(({ product_id, price, qty, note: n, options, discount_pct }) => ({
         product_id,
         price,
         qty,
         note: n,
         options,
+        discount_pct: discount_pct || 0,
       })),
       ...extra,
     };
@@ -167,7 +222,7 @@ export const useOrderStore = defineStore("order", () => {
     return {
       billId: id,
       table_code: table.value?.code ?? null,
-      order_type: orderType.value,
+      order_type: orderType.value ?? "dine_in",
       guests: guests.value,
       customer_name: customer.value?.name ?? null,
       note: note.value || null,
@@ -178,6 +233,7 @@ export const useOrderStore = defineStore("order", () => {
         name: l.name,
         qty: l.qty,
         price: l.price,
+        discount_pct: l.discount_pct || 0,
         note: l.note,
         options: l.options,
       })),
@@ -219,12 +275,15 @@ export const useOrderStore = defineStore("order", () => {
     dirty,
     saving,
     subtotal,
+    discountTotal,
     tax,
     total,
     itemCount,
     isEmpty,
     addLine,
     changeQty,
+    replaceLine,
+    setDiscount,
     removeLine,
     setTable,
     setOrderType,

@@ -3,6 +3,7 @@ import { ref, computed, watch } from "vue";
 import { ImagePlus, Link2, Trash2 } from "@lucide/vue";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import { api } from "@/lib/api";
 import { resizeImage } from "@/lib/image";
 import { number, titleCase, assetUrl } from "@/lib/format";
@@ -26,6 +27,7 @@ const category = ref("");
 const price = ref("");
 const hpp = ref("");
 const description = ref("");
+const variantGroup = ref("");
 const picture = ref("");
 const available = ref(true);
 const showUrl = ref(false);
@@ -48,6 +50,7 @@ watch(
     price.value = p ? fmt(p.price) : "";
     hpp.value = p ? fmt(p.hpp ?? 0) : "";
     description.value = p?.description ?? "";
+    variantGroup.value = p?.variant_group ?? "";
     picture.value = p?.picture ?? "";
     available.value = p ? p.is_available : true;
     showUrl.value = false;
@@ -88,6 +91,25 @@ async function onFile(e) {
   }
 }
 
+// ---- Hapus menu (riwayat transaksi tetap aman) ----
+const confirmDelete = ref(false);
+const deleting = ref(false);
+
+async function removeProduct() {
+  if (deleting.value) return;
+  deleting.value = true;
+  try {
+    await api(`/products/${props.product.id}`, { method: "DELETE" });
+    catalog.remove(props.product.id);
+    ui.toast(`${titleCase(props.product.name)} dihapus dari menu`);
+    emit("update:open", false);
+  } catch (err) {
+    error.value = err.message;
+  } finally {
+    deleting.value = false;
+  }
+}
+
 async function submit() {
   error.value = "";
   if (!name.value.trim()) return (error.value = "Nama menu wajib diisi.");
@@ -99,6 +121,7 @@ async function submit() {
     price: toInt(price.value),
     hpp: toInt(hpp.value),
     description: description.value,
+    variant_group: variantGroup.value,
     picture: picture.value,
     is_available: available.value,
   };
@@ -191,7 +214,7 @@ async function submit() {
             </p>
           </div>
 
-          <div class="grid grid-cols-2 gap-4">
+          <div class="grid grid-cols-2 gap-4 [&>*]:min-w-0">
             <div class="grid gap-2">
               <label for="pf-category" class="text-sm font-semibold">Kategori</label>
               <input
@@ -199,7 +222,7 @@ async function submit() {
                 v-model="category"
                 list="pf-categories"
                 placeholder="Bakso, Mie, Minuman..."
-                class="h-11 rounded-xl border bg-card px-4 text-base outline-none focus:border-primary focus:ring-3 focus:ring-ring/20"
+                class="h-11 w-full min-w-0 rounded-xl border bg-card px-4 text-base outline-none focus:border-primary focus:ring-3 focus:ring-ring/20"
               />
               <datalist id="pf-categories">
                 <option v-for="c in catalog.categories" :key="c" :value="c" />
@@ -211,18 +234,18 @@ async function submit() {
                 type="button"
                 role="switch"
                 :aria-checked="available"
-                class="flex h-11 items-center justify-between rounded-xl border bg-card px-4 text-base"
+                class="flex h-11 items-center justify-between gap-2 rounded-xl border bg-card px-3 text-[15px] sm:px-4 sm:text-base"
                 @click="available = !available"
               >
-                {{ available ? "Tersedia" : "Stok habis" }}
-                <span class="relative inline-flex h-7 w-12 items-center rounded-full transition-colors" :class="available ? 'bg-primary' : 'bg-[#d8d8dc]'">
+                <span class="truncate">{{ available ? "Tersedia" : "Stok habis" }}</span>
+                <span class="relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors" :class="available ? 'bg-primary' : 'bg-[#d6d3ce]'">
                   <span class="inline-block size-5 rounded-full bg-white shadow transition-transform" :class="available ? 'translate-x-6' : 'translate-x-1'" />
                 </span>
               </button>
             </div>
           </div>
 
-          <div class="grid grid-cols-2 gap-4">
+          <div class="grid grid-cols-2 gap-4 [&>*]:min-w-0">
             <div class="grid gap-2">
               <label for="pf-price" class="text-sm font-semibold">Harga jual</label>
               <div class="relative">
@@ -258,6 +281,22 @@ async function submit() {
           </p>
 
           <div class="grid gap-2">
+            <label for="pf-group" class="text-sm font-semibold">Gabung di kasir <span class="font-normal text-muted-foreground">(opsional)</span></label>
+            <input
+              id="pf-group"
+              v-model="variantGroup"
+              list="pf-groups"
+              maxlength="40"
+              placeholder="Contoh: Mie / Bihun / Kwetiau"
+              class="h-11 rounded-xl border bg-card px-4 text-base outline-none focus:border-primary focus:ring-3 focus:ring-ring/20"
+            />
+            <datalist id="pf-groups">
+              <option v-for="g in catalog.variantGroups" :key="g" :value="g" />
+            </datalist>
+            <p class="text-xs text-muted-foreground">Menu dengan nama gabungan yang sama tampil jadi satu kartu, jenisnya dipilih saat dipencet.</p>
+          </div>
+
+          <div class="grid gap-2">
             <label for="pf-desc" class="text-sm font-semibold">Deskripsi</label>
             <textarea
               id="pf-desc"
@@ -277,8 +316,25 @@ async function submit() {
               {{ saving ? "Menyimpan..." : isEdit ? "Simpan perubahan" : "Tambah menu" }}
             </Button>
           </div>
+          <button
+            v-if="isEdit"
+            type="button"
+            class="-mt-1 flex h-10 items-center justify-center gap-2 rounded-xl text-sm font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50"
+            :disabled="deleting"
+            @click="confirmDelete = true"
+          >
+            <Trash2 class="size-4" /> {{ deleting ? "Menghapus..." : "Hapus menu ini" }}
+          </button>
         </div>
       </form>
     </DialogContent>
   </Dialog>
+
+  <ConfirmDialog
+    v-model:open="confirmDelete"
+    :title="`Hapus ${product ? titleCase(product.name) : 'menu'}?`"
+    description="Menu hilang dari kasir. Transaksi lama yang memakai menu ini tetap tersimpan di laporan."
+    confirm-label="Hapus menu"
+    @confirm="removeProduct"
+  />
 </template>

@@ -1,17 +1,18 @@
 <script setup>
 import { ref, computed, onMounted, watch } from "vue";
 import { useRouter } from "vue-router";
-import { Printer, ReceiptText } from "@lucide/vue";
+import { Printer, ReceiptText, Trash2 } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
 import PrintPopup from "@/components/PrintPopup.vue";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import OrderSlipPopup from "@/components/OrderSlipPopup.vue";
 import { api } from "@/lib/api";
 import { formatRp, orderNo, orderTypeLabel, timeOnly, todayISO, longDate, PAYMENT_LABELS } from "@/lib/format";
-import { printBill, printOrderSlip } from "@/lib/receipt";
+import { printBill, printOrderSlip, printKitchenSlip } from "@/lib/receipt";
 import { useOrderStore } from "@/stores/order";
 import { useSafeLoad } from "@/composables/useSafeLoad";
 import { useLive } from "@/lib/live";
+import { useUiStore } from "@/stores/ui";
 
 const order = useOrderStore();
 const router = useRouter();
@@ -49,7 +50,27 @@ useLive(() => load());
 const total = computed(() => bills.value.reduce((s, b) => s + b.grand_total, 0));
 const itemCount = (b) => b.billItems.reduce((s, i) => s + i.qty, 0);
 const where = (b) =>
-  [b.table_code ? `Meja ${b.table_code}` : orderTypeLabel(b.order_type), b.customer_name].filter(Boolean).join(" · ");
+  [b.table_code ? `No. ${b.table_code}` : orderTypeLabel(b.order_type), b.customer_name].filter(Boolean).join(" · ");
+
+// ---- Hapus pesanan (akun utama saja) ----
+const ui = useUiStore();
+const isOwner = computed(() => ui.user?.role === "owner");
+// Admin/karyawan: boleh batalkan pesanan yang belum selesai (belum dibayar atau masih di dapur)
+// Hanya akun utama yang bisa membatalkan / menghapus pesanan
+const canCancel = () => isOwner.value;
+const delBill = ref(null);
+
+async function deleteBill() {
+  const b = delBill.value;
+  delBill.value = null;
+  try {
+    await api(`/bills/${b.billId}`, { method: "DELETE" });
+    ui.toast(`Pesanan ${orderNo(b.billId)} dibatalkan`);
+    await load();
+  } catch (e) {
+    ui.toast(e.message, "error");
+  }
+}
 
 function openInKasir(b, pay = false) {
   guard(() => {
@@ -140,6 +161,16 @@ function openSlip(b) {
             <Button v-else variant="secondary" class="h-12 rounded-xl px-5 text-[15px]" @click="reprint(b)">
               <Printer /> Struk
             </Button>
+            <Button
+              v-if="canCancel(b)"
+              variant="secondary"
+              class="size-12 rounded-xl p-0 text-destructive hover:bg-destructive/10"
+              :aria-label="`Batalkan pesanan ${orderNo(b.billId)}`"
+              title="Batalkan pesanan"
+              @click="delBill = b"
+            >
+              <Trash2 class="size-5" />
+            </Button>
           </div>
         </li>
       </ul>
@@ -151,7 +182,19 @@ function openSlip(b) {
       :title="`Nota pesanan ${orderNo(slipBill?.billId)}`"
       @print="printOrderSlip(slipBill)"
     />
-    <PrintPopup v-model:open="showPrint" :bill="printData" title="Struk transaksi" @print-bill="printBill(printData)" />
+    <PrintPopup v-model:open="showPrint" :bill="printData" title="Struk transaksi" description="Cetak ulang struk pelanggan atau struk dapur." kitchen @print-bill="printBill(printData)" @print-kitchen="printKitchenSlip(printData)" />
+    <ConfirmDialog
+      :open="Boolean(delBill)"
+      :title="`Batalkan pesanan ${orderNo(delBill?.billId)}?`"
+      :description="
+        delBill?.status === 'paid'
+          ? `Transaksi lunas ${formatRp(delBill?.grand_total ?? 0)} dibatalkan dan tidak dihitung di penjualan. Nomornya ikut kembali.`
+          : 'Pesanan keluar dari dapur dan nomornya kembali. Tidak bisa dibatalkan.'
+      "
+      confirm-label="Batalkan pesanan"
+      @update:open="!$event && (delBill = null)"
+      @confirm="deleteBill"
+    />
     <ConfirmDialog
       v-model:open="confirmOpen"
       title="Ganti pesanan di kasir?"
