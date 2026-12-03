@@ -29,7 +29,11 @@ async function load() {
 }
 
 onMounted(load);
-watch(date, load);
+// Input tanggal bisa dikosongkan dari picker; tanpa tanggal judul gagal dirender dan API menolak, jadi kembali ke hari ini
+watch(date, (v) => {
+  if (!v) date.value = todayISO();
+  else load();
+});
 
 // Batang per jam: minimal 10.00 sampai 17.00, melebar mengikuti jam yang ada transaksinya
 const bars = computed(() => {
