@@ -66,6 +66,24 @@ onMounted(async () => {
   }
 });
 
+// Hitung mundur masa coba: "6 hari 23:59:12", diperbarui tiap detik
+const sekarang = ref(Date.now());
+let detak;
+onMounted(() => {
+  detak = setInterval(() => (sekarang.value = Date.now()), 1000);
+});
+onUnmounted(() => clearInterval(detak));
+const sisaWaktu = computed(() => {
+  if (!trial.value?.expiresAt) return "";
+  const ms = new Date(trial.value.expiresAt).getTime() - sekarang.value;
+  if (ms <= 0) return "berakhir";
+  const t = Math.floor(ms / 1000);
+  const hari = Math.floor(t / 86400);
+  const dua = (n) => String(n).padStart(2, "0");
+  const jam = `${dua(Math.floor((t % 86400) / 3600))}:${dua(Math.floor((t % 3600) / 60))}:${dua(t % 60)}`;
+  return `sisa ${hari > 0 ? `${hari} hari ` : ""}${jam}`;
+});
+
 const initials = computed(() =>
   (props.user.name ?? "")
     .split(/\s+/)
@@ -156,8 +174,8 @@ async function confirmLogout() {
       </nav>
 
       <div class="flex shrink-0 items-center gap-4">
-        <span v-if="trial" class="hidden text-[14px] text-muted-foreground lg:inline" role="status">
-          Uji coba · {{ trial.sisaHari > 1 ? `${trial.sisaHari} hari lagi` : "berakhir hari ini" }}
+        <span v-if="trial" class="hidden text-[14px] text-muted-foreground tabular-nums lg:inline" role="timer">
+          Uji coba · {{ sisaWaktu }}
         </span>
         <span v-else-if="trialDicek" class="hidden text-[15px] font-medium lg:inline">{{ outletName }}</span>
         <DropdownMenu>
