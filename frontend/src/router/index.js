@@ -6,6 +6,9 @@ const router = createRouter({
     { path: '/', redirect: '/kasir' },
     { path: '/kasir', name: 'kasir', component: () => import('@/views/KasirView.vue') },
     { path: '/meja', name: 'meja', component: () => import('@/views/MejaView.vue') },
+    // Halaman pelanggan setelah scan QR meja (dirender App.vue tanpa login)
+    { path: '/pesan', name: 'pesan', component: () => import('@/views/PesanView.vue') },
+    { path: '/meja/qr', name: 'qr-meja', component: () => import('@/views/QrMejaView.vue') },
     { path: '/dapur', name: 'dapur', component: () => import('@/views/DapurView.vue') },
     { path: '/transaksi', name: 'transaksi', component: () => import('@/views/TransaksiView.vue') },
     { path: '/transaksi/bayar', name: 'bayar', component: () => import('@/views/PembayaranView.vue') },
