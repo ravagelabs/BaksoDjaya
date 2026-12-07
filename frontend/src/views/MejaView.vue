@@ -8,6 +8,7 @@ import { useUiStore } from "@/stores/ui";
 import { useSafeLoad } from "@/composables/useSafeLoad";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import { useLive } from "@/lib/live";
+import { QrCode } from "@lucide/vue";
 
 const order = useOrderStore();
 const ui = useUiStore();
@@ -88,7 +89,15 @@ function open(t) {
 
 <template>
   <div class="h-full overflow-y-auto overscroll-contain px-8 py-7">
-    <h1 class="text-[32px] font-bold leading-tight">Ruang makan</h1>
+    <div class="flex items-start justify-between gap-4">
+      <h1 class="text-[32px] font-bold leading-tight">Ruang makan</h1>
+      <RouterLink
+        to="/meja/qr"
+        class="flex h-11 shrink-0 items-center gap-2 rounded-xl border bg-card px-4 text-[15px] font-semibold text-primary hover:bg-muted/60"
+      >
+        <QrCode class="size-5" /> QR pesan di meja
+      </RouterLink>
+    </div>
     <p class="mt-1 text-[15px] text-muted-foreground">
       {{ tables.length }} meja · {{ counts.available }} tersedia · {{ counts.occupied }} terisi ·
       {{ counts.waiting_payment }} menunggu bayar
