@@ -200,10 +200,10 @@ function goPay() {
     <!-- Kiri: menu -->
     <section class="flex min-w-0 flex-1 flex-col">
       <div class="px-6 pt-6">
-        <div class="flex items-center gap-4">
+        <div class="flex min-w-0 items-center gap-4">
           <h1 class="text-[34px] font-extrabold leading-none tracking-tight">Menu</h1>
           <span
-            class="flex h-11 min-w-48 items-center justify-between gap-3 rounded-xl border bg-card px-4 text-[16px]"
+            class="flex h-11 min-w-0 items-center justify-between gap-3 truncate rounded-xl border bg-card px-4 text-[16px] sm:min-w-48"
             :title="longDate()"
           >
             {{ OUTLET_BRANCH }}
