@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref } from "vue";
+import { ref } from "vue";
 import { authClient } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,17 +10,6 @@ const email = ref("");
 const password = ref("");
 const loading = ref(false);
 const error = ref("");
-
-// Hanya di deployment demo "Coba gratis": tautan ke halaman pendaftaran (di POS live tidak muncul)
-const daftarUrl = ref("");
-onMounted(async () => {
-  try {
-    const res = await fetch(`${import.meta.env.VITE_API_URL || ""}/trial/status`);
-    if (res.ok) daftarUrl.value = (await res.json()).daftarUrl || "";
-  } catch {
-    /* POS live: tidak ada mode coba gratis */
-  }
-});
 
 async function submit() {
   loading.value = true;
@@ -74,10 +63,6 @@ async function submit() {
           {{ loading ? "Memeriksa..." : "Masuk" }}
         </Button>
       </form>
-      <p v-if="daftarUrl" class="mt-6 text-center text-[15px] text-muted-foreground">
-        Belum punya akun?
-        <a :href="daftarUrl" class="font-semibold text-primary hover:underline">Coba gratis 14 hari</a>
-      </p>
     </div>
   </div>
 </template>
