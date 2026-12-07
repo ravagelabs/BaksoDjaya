@@ -47,6 +47,28 @@ const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const SQL_SKEMA = ['db/init/01-better-auth.sql', 'db/init/02-schema.sql', 'db/migrations/001_redesign.sql']
     .map((f) => new pgp.QueryFile(path.join(ROOT, f), { minify: false }));
 
+// Pilihan umum F&B (bukan khusus bakso) untuk toko coba. Diisi hanya kalau tabel modifier masih kosong,
+// jadi pilihan yang sudah diubah pemilik toko tidak tertimpa.
+const PILIHAN_BAWAAN = `
+    INSERT INTO modifier (group_name, kind, name, price, categories, sort)
+    SELECT * FROM (VALUES
+        ('Tingkat pedas', 'choice', 'Tidak pedas', 0, ARRAY['Makanan'], 1),
+        ('Tingkat pedas', 'choice', 'Sedang', 0, ARRAY['Makanan'], 2),
+        ('Tingkat pedas', 'choice', 'Pedas', 0, ARRAY['Makanan'], 3),
+        ('Tambahan', 'extra', 'Telur', 5000, ARRAY['Makanan'], 4),
+        ('Tambahan', 'extra', 'Kerupuk', 3000, ARRAY['Makanan'], 5),
+        ('Es', 'choice', 'Normal', 0, ARRAY['Minuman'], 1),
+        ('Es', 'choice', 'Sedikit es', 0, ARRAY['Minuman'], 2),
+        ('Es', 'choice', 'Tanpa es', 0, ARRAY['Minuman'], 3),
+        ('Gula', 'choice', 'Normal', 0, ARRAY['Minuman'], 4),
+        ('Gula', 'choice', 'Kurang manis', 0, ARRAY['Minuman'], 5),
+        ('Gula', 'choice', 'Tanpa gula', 0, ARRAY['Minuman'], 6),
+        ('Saus', 'choice', 'Sambal', 0, ARRAY['Camilan'], 1),
+        ('Saus', 'choice', 'Saus tomat', 0, ARRAY['Camilan'], 2),
+        ('Saus', 'choice', 'Tanpa saus', 0, ARRAY['Camilan'], 3)
+    ) AS v(group_name, kind, name, price, categories, sort)
+    WHERE NOT EXISTS (SELECT 1 FROM modifier)`;
+
 /** Hanya nama dengan pola ini yang boleh dibuat/dihapus: schema live tidak akan pernah cocok. */
 const SCHEMA_RE = /^trial_[0-9a-f]{10}$/;
 const assertSchema = (s) => { if (!SCHEMA_RE.test(s)) throw new Error(`Nama schema trial tidak valid: ${s}`); };
@@ -98,6 +120,15 @@ async function siapkanRegistry() {
 }
 
 const cacheAktif = new Map(); // schema -> Date habis
+/** Toko coba yang dibuat sebelum ada pilihan bawaan ikut mendapatkannya (sekali, hanya bila masih kosong). */
+async function isiPilihanTokoLama() {
+    const rows = await baseDb.any(`SELECT schema_name FROM trial_registry WHERE status IN ('active', 'ready')`);
+    for (const { schema_name: s } of rows) {
+        if (!SCHEMA_RE.test(s)) continue;
+        await tenantFor(s).db.none(PILIHAN_BAWAAN).catch((err) => console.error(`[trial] pilihan bawaan ${s}:`, err.message));
+    }
+}
+
 async function masaAktif(schema) {
     if (cacheAktif.has(schema)) return cacheAktif.get(schema);
     const row = await baseDb.oneOrNone(`SELECT expires_at FROM trial_registry WHERE schema_name = $1 AND status = 'active'`, [schema]);
@@ -123,6 +154,7 @@ async function isiSchema(schema) {
         await tx.none(`INSERT INTO account (id, "accountId", "providerId", "userId", password, "createdAt", "updatedAt")
                        VALUES ($1, $2, 'credential', $2, $3, now(), now())`, [randomUUID(), id, await hashPassword(randomBytes(24).toString('hex'))]);
         await tx.none(`INSERT INTO customer (name, telp, type) VALUES ('Pelanggan Umum', NULL, 'dine_in')`);
+        await tx.none(PILIHAN_BAWAAN);
     });
     } finally {
         await db.$pool.end().catch(() => {});
@@ -554,6 +586,7 @@ export function setupTrial(app) {
     void (async () => {
         try {
             await siapkanRegistry();
+            await isiPilihanTokoLama();
             await bersihkan();
             await isiPool();
         } catch (err) {
