@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, watchEffect, onMounted, onUnmounted } from "vue";
 import { useRouter } from "vue-router";
-import { ChevronDown, History, LogOut } from "@lucide/vue";
+import { History, LogOut } from "@lucide/vue";
 import { authClient } from "@/lib/auth-client";
 import { api } from "@/lib/api";
 import { OUTLET_NAME, setOutletName } from "@/lib/format";
@@ -63,7 +63,14 @@ onMounted(async () => {
   }
 });
 
-const firstName = computed(() => props.user.name?.split(" ")[0] ?? "");
+const initials = computed(() =>
+  (props.user.name ?? "")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join("") || "?",
+);
 
 // ---- Akhiri shift & keluar: ringkasan shift berjalan, lalu simpan shift dan sign out ----
 const showShift = ref(false);
@@ -119,12 +126,12 @@ async function confirmLogout() {
 
 <template>
   <div class="flex h-dvh flex-col overflow-hidden bg-card pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
-    <header class="flex h-14 shrink-0 items-center gap-6 bg-nav px-6 text-nav-foreground">
-      <RouterLink to="/kasir" class="flex shrink-0 items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-white/50">
-        <BrandLogo variant="dark" />
+    <header class="flex h-16 shrink-0 items-center gap-6 border-b bg-card px-6 text-foreground">
+      <RouterLink to="/kasir" class="flex shrink-0 items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/40">
+        <BrandLogo variant="light" class="!h-8" />
       </RouterLink>
 
-      <nav class="flex flex-1 items-stretch justify-center gap-1 self-stretch overflow-x-auto" aria-label="Menu utama">
+      <nav class="flex flex-1 items-stretch justify-center gap-2 self-stretch overflow-x-auto" aria-label="Menu utama">
         <RouterLink
           v-for="item in NAV"
           :key="item.to"
@@ -134,33 +141,33 @@ async function confirmLogout() {
         >
           <a
             :href="href"
-            class="relative flex items-center px-4 text-[15px] transition-colors outline-none focus-visible:bg-white/10"
-            :class="isActive ? 'font-semibold text-white' : 'text-white/70 hover:text-white'"
+            class="relative flex items-center px-4 text-[16px] transition-colors outline-none focus-visible:bg-muted"
+            :class="isActive ? 'font-semibold text-primary' : 'text-foreground/75 hover:text-foreground'"
             :aria-current="isActive ? 'page' : undefined"
             @click="navigate"
           >
             {{ item.label }}
-            <span
-              v-if="isActive"
-              class="absolute inset-x-4 bottom-2 h-0.5 rounded-full bg-white"
-            />
+            <span v-if="isActive" class="absolute inset-x-3 bottom-2.5 h-[3px] rounded-full bg-primary" />
           </a>
         </RouterLink>
       </nav>
 
       <div class="flex shrink-0 items-center gap-4">
-        <span class="hidden text-[15px] font-medium text-white lg:inline">{{ outletName }}</span>
+        <span v-if="trial" class="hidden text-[14px] text-muted-foreground lg:inline" role="status">
+          Uji coba · {{ trial.sisaHari > 1 ? `${trial.sisaHari} hari lagi` : "berakhir hari ini" }}
+        </span>
+        <span v-else class="hidden text-[15px] font-medium lg:inline">{{ outletName }}</span>
         <DropdownMenu>
           <DropdownMenuTrigger
-            class="flex h-10 items-center gap-2 rounded-lg px-2 text-[15px] text-white/80 outline-none hover:bg-white/10 hover:text-white focus-visible:bg-white/10"
+            class="flex size-10 items-center justify-center rounded-full bg-primary text-[14px] font-semibold text-primary-foreground outline-none hover:opacity-90 focus-visible:ring-3 focus-visible:ring-ring/40"
+            :aria-label="`Akun ${user.name}`"
           >
-            {{ firstName }}
-            <ChevronDown class="size-4" />
+            {{ initials }}
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" class="w-56">
+          <DropdownMenuContent align="end" class="w-60">
             <DropdownMenuLabel>
               <p class="text-sm font-semibold">{{ user.name }}</p>
-              <p class="text-xs font-normal capitalize text-muted-foreground">{{ user.role }}</p>
+              <p class="text-xs font-normal text-muted-foreground">{{ outletName }} · <span class="capitalize">{{ user.role }}</span></p>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem @select="router.push('/pengaturan')">
@@ -173,17 +180,6 @@ async function confirmLogout() {
         </DropdownMenu>
       </div>
     </header>
-
-    <div
-      v-if="trial"
-      class="flex h-9 shrink-0 items-center justify-center gap-2 bg-primary/10 px-4 text-[13px] text-foreground"
-      role="status"
-    >
-      <span class="font-semibold">Gratis {{ trial.totalHari }} hari</span>
-      <span class="text-muted-foreground">
-        {{ trial.sisaHari > 1 ? `sisa ${trial.sisaHari} hari lagi` : "berakhir hari ini" }}
-      </span>
-    </div>
 
     <main class="min-h-0 flex-1 overflow-hidden">
       <RouterView />
