@@ -25,3 +25,4 @@ services:
       TRIAL_MAX_ACTIVE: ${TRIAL_MAX_ACTIVE:-200}
       TRIAL_MAX_PER_IP: ${TRIAL_MAX_PER_IP:-5}
       TRIAL_ADMIN_KEY: ${TRIAL_ADMIN_KEY:-}
+      TRIAL_SIGNUP_URL: ${TRIAL_SIGNUP_URL:-}       # mis. https://ravageworks.com/coba.html?jenis=fnb

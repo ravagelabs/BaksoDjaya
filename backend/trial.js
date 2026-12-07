@@ -395,7 +395,8 @@ export function setupTrial(app) {
     // Di belakang proxy Coolify: IP asli pengunjung (pembatasan) & deteksi https (cookie Secure)
     app.set('trust proxy', true);
     const json = express.json();
-    app.get('/trial/status', (_req, res) => res.json({ trial: true, minutes: TRIAL_MINUTES, keepDays: KEEP_DAYS }));
+    // daftarUrl: halaman pendaftaran di landing page (TRIAL_SIGNUP_URL), ditautkan dari halaman login
+    app.get('/trial/status', (_req, res) => res.json({ trial: true, minutes: TRIAL_MINUTES, keepDays: KEEP_DAYS, daftarUrl: process.env.TRIAL_SIGNUP_URL || null }));
     app.get('/trial/admin', admin);
     app.post('/trial/start', json, mulai);
     app.post('/trial/login', json, loginLanding);
