@@ -15,6 +15,8 @@
  */
 import express from 'express';
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import dns from 'node:dns';
+import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
@@ -356,14 +358,33 @@ function mulaiGoogle(req, res) {
     return res.redirect(302, `https://accounts.google.com/o/oauth2/v2/auth?${q}`);
 }
 
+// VPS tanpa IPv6 yang jalan: Node mencoba IPv6+IPv4 bergantian dengan batas 250 ms lalu
+// ETIMEDOUT. Utamakan IPv4 dan beri waktu sambung yang wajar, plus satu kali coba ulang.
+dns.setDefaultResultOrder('ipv4first');
+net.setDefaultAutoSelectFamilyAttemptTimeout(2000);
+
+async function fetchGoogle(url, opsi) {
+    for (let i = 0; ; i++) {
+        try {
+            return await fetch(url, { ...opsi, signal: AbortSignal.timeout(15_000) });
+        } catch (err) {
+            if (i >= 1) throw err;
+            console.warn('[trial] google: coba ulang setelah', err?.cause?.code || err?.name);
+        }
+    }
+}
+
 /** Tukar kode dari Google dengan identitas. Token diambil langsung dari Google lewat HTTPS. */
 async function identitasGoogle(code) {
-    const r = await fetch('https://oauth2.googleapis.com/token', {
+    const r = await fetchGoogle('https://oauth2.googleapis.com/token', {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({ code, client_id: G_ID, client_secret: G_SECRET, redirect_uri: G_CALLBACK, grant_type: 'authorization_code' }),
     });
-    if (!r.ok) return null;
+    if (!r.ok) {
+        console.error('[trial] google: tukar kode ditolak', r.status, (await r.text()).slice(0, 200));
+        return null;
+    }
     const { id_token: idToken } = await r.json();
     const bagian = String(idToken ?? '').split('.');
     if (bagian.length !== 3) return null;
