@@ -281,7 +281,7 @@ function buatKode(data) {
 // ---------- HTTP ----------
 const habisMsg = `Masa coba gratis Anda sudah habis. Data masih kami simpan ${KEEP_DAYS} hari; hubungi kami untuk berlangganan.`;
 // Rute data POS: wajib punya schema pendaftar
-const RUTE_DATA = /^\/(products|bills|customers|shifts|modifiers|tables|expenses|reports|events|uploads|pesan)(\/|$)/;
+const RUTE_DATA = /^\/(products|bills|customers|shifts|modifiers|tables|expenses|reports|events|uploads|pesan\/kode)(\/|$)/;
 
 async function middlewareTenant(req, res, next) {
     try {
