@@ -119,7 +119,8 @@ function printViaBrowser(bytes) {
   const html = `<!doctype html><html><head><meta charset="utf-8"><style>
     @page { margin: 3mm; }
     body { margin: 0 auto; width: 100%; max-width: 76mm; font: 12px/1.35 ui-monospace, Menlo, Consolas, monospace; white-space: pre; color: #000; }
-  </style></head><body>${body}</body></html>`;
+    .logo { display: block; margin: 0 auto 6px; height: 34px; width: auto; filter: grayscale(1) contrast(2); }
+  </style></head><body><img class="logo" src="${window.location.origin}/brand/ravage-pos-light.png" alt="Ravage POS">${body}</body></html>`;
 
   const frame = document.createElement("iframe");
   frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
@@ -127,11 +128,17 @@ function printViaBrowser(bytes) {
   frame.contentDocument.open();
   frame.contentDocument.write(html);
   frame.contentDocument.close();
-  setTimeout(() => {
+  // Tunggu logo termuat dulu supaya ikut tercetak (paling lama 1,5 detik)
+  const cetak = () => {
     frame.contentWindow.focus();
     frame.contentWindow.print();
     setTimeout(() => frame.remove(), 1000);
-  }, 50);
+  };
+  const logo = frame.contentDocument.querySelector(".logo");
+  if (logo && !logo.complete) {
+    const t = setTimeout(cetak, 1500);
+    logo.onload = logo.onerror = () => { clearTimeout(t); cetak(); };
+  } else setTimeout(cetak, 50);
 }
 
 // Hands the ESC/POS bytes to RawBT, which sends them to the USB printer
