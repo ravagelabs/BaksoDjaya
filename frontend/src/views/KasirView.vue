@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, onMounted } from "vue";
 import { useRouter } from "vue-router";
-import { ArrowRight, FilePenLine, Minus, Plus, Printer, Search, Trash2, UserRound, X } from "@lucide/vue";
+import { ArrowRight, ChevronDown, FilePenLine, Minus, Plus, Printer, Search, Trash2, UserRound, X } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
 import ProductCard from "@/components/ProductCard.vue";
 import CustomizeDialog from "@/components/CustomizeDialog.vue";
@@ -199,38 +199,43 @@ function goPay() {
   <div class="flex h-full">
     <!-- Kiri: menu -->
     <section class="flex min-w-0 flex-1 flex-col">
-      <div class="px-6 pt-5">
-        <div class="flex items-baseline gap-3">
-          <h1 class="text-2xl font-bold leading-tight">Mau pesan apa?</h1>
-          <p class="truncate text-sm text-muted-foreground">{{ longDate() }} · {{ OUTLET_BRANCH }}</p>
+      <div class="px-6 pt-6">
+        <div class="flex items-center gap-4">
+          <h1 class="text-[34px] font-extrabold leading-none tracking-tight">Menu</h1>
+          <span
+            class="flex h-11 min-w-48 items-center justify-between gap-3 rounded-xl border bg-card px-4 text-[16px]"
+            :title="longDate()"
+          >
+            {{ OUTLET_BRANCH }}
+            <ChevronDown class="size-4 text-muted-foreground" />
+          </span>
         </div>
 
-        <div class="mt-4 flex flex-wrap items-center gap-3">
-        <label class="relative block min-w-56 flex-1 basis-72">
+        <label class="relative mt-5 block">
           <span class="sr-only">Cari menu</span>
-          <Search class="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-muted-foreground" />
+          <Search class="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted-foreground" />
           <input
             v-model="query"
             type="search"
-            placeholder="Cari menu atau kode produk..."
-            class="h-12 w-full rounded-xl bg-muted pr-4 pl-11 text-base outline-none placeholder:text-muted-foreground focus:ring-3 focus:ring-ring/20"
+            placeholder="Cari menu atau kode produk"
+            class="h-13 w-full rounded-2xl bg-muted pr-4 pl-12 text-[17px] outline-none placeholder:text-muted-foreground focus:ring-3 focus:ring-ring/20"
           />
         </label>
 
-        <div class="flex gap-2 overflow-x-auto" role="tablist" aria-label="Kategori">
+        <div class="mt-4 flex gap-1 overflow-x-auto" role="tablist" aria-label="Kategori">
           <button
             v-for="c in ['Semua', ...catalog.categories]"
             :key="c"
             type="button"
             role="tab"
             :aria-selected="category === c"
-            class="h-12 shrink-0 rounded-full px-5 text-[15px] transition-colors"
-            :class="category === c ? 'bg-primary font-semibold text-primary-foreground' : 'bg-muted text-foreground hover:bg-[#e9e9ec]'"
+            class="relative h-11 shrink-0 px-3 text-[17px] transition-colors"
+            :class="category === c ? 'font-semibold text-primary' : 'text-foreground/75 hover:text-foreground'"
             @click="category = c"
           >
             {{ c }}
+            <span v-if="category === c" class="absolute inset-x-1 bottom-0 h-[3px] rounded-full bg-primary" />
           </button>
-        </div>
         </div>
       </div>
 
@@ -241,7 +246,7 @@ function goPay() {
           <Button variant="secondary" size="sm" @click="catalog.load(true)">Coba lagi</Button>
         </div>
         <p v-else-if="!visibleProducts.length" class="text-[15px] text-muted-foreground">Menu tidak ditemukan.</p>
-        <div v-else class="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-5">
+        <div v-else class="grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] gap-x-5 gap-y-7">
           <ProductCard
             v-for="p in visibleProducts"
             :key="p.id"
@@ -257,7 +262,7 @@ function goPay() {
     <aside class="flex w-[360px] shrink-0 flex-col border-l xl:w-[400px]">
       <div class="px-6 pt-5">
         <div class="flex items-start justify-between gap-3">
-          <h2 class="text-2xl font-bold leading-tight">{{ title }}</h2>
+          <h2 class="text-[30px] font-extrabold leading-tight tracking-tight">{{ title }}</h2>
           <div class="flex shrink-0 items-center">
             <button
               v-if="inKitchen"
@@ -293,23 +298,25 @@ function goPay() {
           </button>
         </div>
 
-        <div class="mt-2.5 flex flex-wrap gap-2">
+        <div class="mt-3 grid gap-2.5" :class="isDineIn ? 'grid-cols-2' : 'grid-cols-1'">
           <button
             v-if="isDineIn"
             type="button"
-            class="h-10 rounded-full px-5 text-sm font-semibold"
-            :class="order.table ? 'bg-secondary text-primary hover:bg-[#e6ddf4]' : 'border border-dashed border-primary/50 text-primary hover:bg-secondary'"
+            class="flex h-12 items-center justify-between gap-2 rounded-xl border bg-card px-4 text-[16px] hover:bg-muted/60"
+            :class="order.table ? 'font-semibold' : 'text-primary'"
             @click="showSetup = true"
           >
-            {{ order.table ? `Meja ${order.table.code}${order.guests ? ` · ${order.guests} tamu` : ""}` : "Pilih meja" }}
+            <span class="truncate">{{ order.table ? `Meja ${order.table.code}${order.guests ? ` · ${order.guests}` : ""}` : "Pilih meja" }}</span>
+            <ChevronDown class="size-4 shrink-0 text-muted-foreground" />
           </button>
           <button
             type="button"
-            class="flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-medium"
-            :class="order.customer ? 'bg-secondary text-primary' : 'border border-dashed text-muted-foreground hover:bg-muted'"
+            class="flex h-12 items-center justify-between gap-2 rounded-xl border bg-card px-4 text-[16px] hover:bg-muted/60"
+            :class="order.customer ? 'font-semibold' : 'text-muted-foreground'"
             @click="openCustomer"
           >
-            <UserRound class="size-4" /> {{ order.customer ? order.customer.name : "Pelanggan" }}
+            <span class="flex min-w-0 items-center gap-2"><UserRound class="size-[18px] shrink-0" /><span class="truncate">{{ order.customer ? order.customer.name : "Pelanggan" }}</span></span>
+            <ChevronDown class="size-4 shrink-0 text-muted-foreground" />
           </button>
         </div>
         <p class="mt-2.5 text-sm text-muted-foreground">{{ flowHint }}</p>
@@ -325,19 +332,19 @@ function goPay() {
           <li v-for="line in order.lines" :key="line.key" class="border-b last:border-b-0">
             <button
               type="button"
-              class="flex w-full items-start gap-3 py-3 text-left"
+              class="flex w-full items-start gap-4 py-4 text-left"
               :aria-expanded="activeLine === line.key"
               @click="toggleLine(line.key)"
             >
-              <span class="tabular w-8 shrink-0 text-[17px] font-semibold">{{ line.qty }}x</span>
               <span class="min-w-0 flex-1">
                 <span class="block text-[17px] font-semibold leading-snug">{{ splitName(line.name).title }}</span>
                 <span v-if="lineDetail(line)" class="mt-0.5 block text-[15px] text-muted-foreground">{{ lineDetail(line) }}</span>
                 <span v-if="line.note" class="mt-0.5 block text-[15px] text-muted-foreground">{{ line.note }}</span>
               </span>
-              <span class="tabular shrink-0 pt-0.5 text-base">{{ number.format(line.price * line.qty) }}</span>
+              <span class="tabular flex h-9 min-w-11 shrink-0 items-center justify-center rounded-lg border px-2 text-[16px]">{{ line.qty }}</span>
+              <span class="tabular w-24 shrink-0 pt-1.5 text-right text-[17px]">{{ formatRp(line.price * line.qty) }}</span>
             </button>
-            <div v-if="activeLine === line.key" class="flex items-center gap-3 pb-4 pl-11">
+            <div v-if="activeLine === line.key" class="flex items-center gap-3 pb-4">
               <div class="flex h-11 items-center rounded-xl bg-muted px-1">
                 <button type="button" class="flex size-9 items-center justify-center rounded-lg hover:bg-card" aria-label="Kurangi" @click="order.changeQty(line.key, -1)">
                   <Minus class="size-4" />
