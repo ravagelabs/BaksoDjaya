@@ -11,6 +11,7 @@ import expensesRouter from './routes/expenses.js'
 import reportsRouter from './routes/reports.js'
 import uploadsRouter, { UPLOAD_DIR } from './routes/uploads.js'
 import eventsRouter from './routes/events.js'
+import pesanRouter from './routes/pesan.js'
 import { auth } from './auth.js';
 import { toNodeHandler } from 'better-auth/node';
 import { setupTrial } from './trial.js';
@@ -63,6 +64,9 @@ app.use('/tables', tablesRouter);
 app.use('/expenses', expensesRouter);
 
 app.use('/reports', reportsRouter);
+
+// Pesan lewat QR meja (pelanggan) + kode QR untuk dicetak (kasir)
+app.use('/pesan', pesanRouter);
 
 // Update realtime untuk layar Dapur, Meja, dan Transaksi
 app.use('/events', eventsRouter);
