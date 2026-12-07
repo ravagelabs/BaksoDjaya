@@ -75,8 +75,68 @@ export function buildEscposReceipt(bill) {
   return new Uint8Array(bytes);
 }
 
+// Di luar Android (Mac, iPad, Windows) RawBT tidak ada: ubah byte ESC/POS jadi halaman 58mm
+// lalu buka dialog cetak browser, jadi bisa ke printer thermal/printer apa pun yang terpasang.
+function printViaBrowser(bytes) {
+  const lines = [];
+  let line = { align: "left", parts: [] };
+  let bold = false, big = false, buf = [];
+  const dec = new TextDecoder();
+  const flush = () => {
+    if (buf.length) line.parts.push({ text: dec.decode(new Uint8Array(buf)), bold, big });
+    buf = [];
+  };
+  for (let i = 0; i < bytes.length; i++) {
+    const b = bytes[i];
+    if (b === 0x1b || b === 0x1d) {
+      flush();
+      const c = bytes[i + 1];
+      if (b === 0x1b && c === 0x61) { line.align = ["left", "center", "right"][bytes[i + 2]] || "left"; i += 2; }
+      else if (b === 0x1b && c === 0x45) { bold = bytes[i + 2] === 1; i += 2; }
+      else if (b === 0x1d && c === 0x21) { big = bytes[i + 2] !== 0; i += 2; }
+      else if (b === 0x1d && c === 0x56) { i += 3; }
+      else if (b === 0x1b && c === 0x64) { i += 2; }
+      else i += 1; // ESC @ dan lainnya
+      continue;
+    }
+    if (b === 0x0a) {
+      flush();
+      lines.push(line);
+      line = { align: line.align, parts: [] };
+      continue;
+    }
+    buf.push(b);
+  }
+  flush();
+  if (line.parts.length) lines.push(line);
+
+  const esc = (t) => t.replace(/[&<>]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[ch]);
+  const body = lines
+    .map((l) => `<div style="text-align:${l.align}">${l.parts
+      .map((p) => `<span style="${p.bold ? "font-weight:700;" : ""}${p.big ? "font-size:20px;" : ""}">${esc(p.text)}</span>`)
+      .join("") || "&nbsp;"}</div>`)
+    .join("");
+  const html = `<!doctype html><html><head><meta charset="utf-8"><style>
+    @page { size: 58mm auto; margin: 2mm; }
+    body { margin: 0; width: 54mm; font: 11px/1.35 ui-monospace, Menlo, Consolas, monospace; white-space: pre; color: #000; }
+  </style></head><body>${body}</body></html>`;
+
+  const frame = document.createElement("iframe");
+  frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+  document.body.appendChild(frame);
+  frame.contentDocument.open();
+  frame.contentDocument.write(html);
+  frame.contentDocument.close();
+  setTimeout(() => {
+    frame.contentWindow.focus();
+    frame.contentWindow.print();
+    setTimeout(() => frame.remove(), 1000);
+  }, 50);
+}
+
 // Hands the ESC/POS bytes to RawBT, which sends them to the USB printer
 export function openInRawBT(bytes) {
+  if (!/Android/i.test(navigator.userAgent)) return printViaBrowser(bytes);
   let binary = "";
   for (const b of bytes) binary += String.fromCharCode(b);
   const b64 = btoa(binary);
