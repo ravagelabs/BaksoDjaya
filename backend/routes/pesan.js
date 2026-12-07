@@ -51,7 +51,8 @@ router.get('/menu', async (req, res) => {
             `SELECT id, name, price, picture, category, description FROM product
              WHERE is_available ORDER BY category NULLS LAST, name`,
         );
-        res.json({ meja: meja.code, toko: req.namaToko || null, menu });
+        const pilihan = await db.any('SELECT group_name, kind, name, price, categories FROM modifier ORDER BY sort, id');
+        res.json({ meja: meja.code, toko: req.namaToko || null, menu, pilihan });
     } catch (err) {
         console.error('[pesan] menu:', err);
         res.status(500).json({ error: 'Menu belum bisa dimuat. Coba lagi.' });
@@ -65,15 +66,42 @@ router.post('/order', express.json(), async (req, res) => {
         if (!mejaId) return res.status(404).json({ error: 'QR tidak dikenali. Minta bantuan kasir.' });
         const items = Array.isArray(req.body?.items) ? req.body.items.slice(0, 50) : [];
         const minta = items
-            .map((i) => ({ id: Number(i.product_id), qty: Math.min(99, Math.max(0, Math.floor(Number(i.qty) || 0))), note: String(i.note || '').slice(0, 120) }))
+            .map((i) => ({
+                id: Number(i.product_id),
+                qty: Math.min(99, Math.max(0, Math.floor(Number(i.qty) || 0))),
+                note: String(i.note || '').slice(0, 120),
+                options: Array.isArray(i.options) ? i.options.slice(0, 20) : [],
+            }))
             .filter((i) => Number.isInteger(i.id) && i.qty > 0);
         if (!minta.length) return res.status(400).json({ error: 'Keranjang masih kosong.' });
 
-        const produk = await db.any('SELECT id, price FROM product WHERE is_available AND id IN ($1:csv)', [minta.map((i) => i.id)]);
-        const harga = new Map(produk.map((p) => [p.id, Number(p.price)]));
+        const produk = await db.any('SELECT id, price, category FROM product WHERE is_available AND id IN ($1:csv)', [minta.map((i) => i.id)]);
+        const byId = new Map(produk.map((p) => [p.id, p]));
+        const modifier = await db.any('SELECT group_name, kind, name, price, categories FROM modifier');
+        // Pilihan dari HP dicocokkan ke tabel modifier (nama + kategori menu); harga tambahan dari database
+        const cocokkan = (kategori, opsi) => {
+            const hasil = [];
+            const grupPilih = new Set();
+            for (const o of opsi) {
+                const m = modifier.find((x) => x.group_name === o?.group && x.name === o?.name && x.categories?.includes(kategori));
+                if (!m) continue;
+                if (m.kind === 'choice') {
+                    if (grupPilih.has(m.group_name)) continue;
+                    grupPilih.add(m.group_name);
+                }
+                if (hasil.some((h) => h.group === m.group_name && h.name === m.name)) continue;
+                hasil.push({ group: m.group_name, name: m.name, price: Number(m.price) || 0 });
+            }
+            return hasil;
+        };
         const billItems = minta
-            .filter((i) => harga.has(i.id))
-            .map((i) => ({ product_id: i.id, price: harga.get(i.id), qty: i.qty, note: i.note || null, options: [] }));
+            .filter((i) => byId.has(i.id))
+            .map((i) => {
+                const p = byId.get(i.id);
+                const options = cocokkan(p.category, i.options);
+                const tambahan = options.reduce((s, o) => s + o.price, 0);
+                return { product_id: i.id, price: Number(p.price) + tambahan, qty: i.qty, note: i.note || null, options };
+            });
         if (!billItems.length) return res.status(400).json({ error: 'Menu yang dipilih sedang habis.' });
 
         const pemilik = await db.oneOrNone(`SELECT id FROM "user" ORDER BY (role = 'owner') DESC, "createdAt" LIMIT 1`);
