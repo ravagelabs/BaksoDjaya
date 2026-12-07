@@ -23,6 +23,7 @@ import pg from 'pg';
 import { hashPassword, verifyPassword } from 'better-auth/crypto';
 import { fromNodeHeaders, toNodeHandler } from 'better-auth/node';
 import { baseDb, pgp, dbUrl } from './db/db.js';
+import { bacaToken } from './routes/pesan.js';
 import { buatAuth } from './auth.js';
 import { currentTenant, tenantStore } from './lib/tenant.js';
 
@@ -248,10 +249,20 @@ function buatKode(data) {
 // ---------- HTTP ----------
 const habisMsg = `Masa coba gratis Anda sudah habis. Data masih kami simpan ${KEEP_DAYS} hari; hubungi kami untuk berlangganan.`;
 // Rute data POS: wajib punya schema pendaftar
-const RUTE_DATA = /^\/(products|bills|customers|shifts|modifiers|tables|expenses|reports|events|uploads)(\/|$)/;
+const RUTE_DATA = /^\/(products|bills|customers|shifts|modifiers|tables|expenses|reports|events|uploads|pesan)(\/|$)/;
 
 async function middlewareTenant(req, res, next) {
     try {
+        // Pelanggan yang scan QR meja: toko dibaca dari token QR, bukan dari cookie
+        if (req.path === '/pesan/menu' || req.path === '/pesan/order') {
+            const isi = bacaToken(req.query.t);
+            if (!isi || !SCHEMA_RE.test(isi.toko)) return res.status(404).json({ error: 'QR tidak dikenali. Minta bantuan kasir.' });
+            const exp = await masaAktif(isi.toko);
+            if (!exp || exp.getTime() <= Date.now()) return res.status(410).json({ error: 'Toko ini sedang tidak menerima pesanan online.' });
+            const row = await baseDb.oneOrNone('SELECT nama_usaha FROM trial_registry WHERE schema_name = $1', [isi.toko]);
+            req.namaToko = row?.nama_usaha || null;
+            return tenantStore.run(tenantFor(isi.toko), next);
+        }
         const schema = bacaCookie(req);
         const butuh = RUTE_DATA.test(req.path);
         if (schema) {
