@@ -76,7 +76,7 @@ export function buildEscposReceipt(bill) {
 }
 
 // Di luar Android (Mac, iPad, Windows) RawBT tidak ada: ubah byte ESC/POS jadi halaman 58mm
-// lalu buka dialog cetak browser, jadi bisa ke printer thermal/printer apa pun yang terpasang.
+// (lebar ikut kertas: 58 mm, 80 mm, atau label 100 mm) lalu buka dialog cetak browser, jadi bisa ke printer thermal/printer apa pun yang terpasang.
 function printViaBrowser(bytes) {
   const lines = [];
   let line = { align: "left", parts: [] };
@@ -117,8 +117,8 @@ function printViaBrowser(bytes) {
       .join("") || "&nbsp;"}</div>`)
     .join("");
   const html = `<!doctype html><html><head><meta charset="utf-8"><style>
-    @page { size: 58mm auto; margin: 2mm; }
-    body { margin: 0; width: 54mm; font: 11px/1.35 ui-monospace, Menlo, Consolas, monospace; white-space: pre; color: #000; }
+    @page { margin: 3mm; }
+    body { margin: 0 auto; width: 100%; max-width: 76mm; font: 12px/1.35 ui-monospace, Menlo, Consolas, monospace; white-space: pre; color: #000; }
   </style></head><body>${body}</body></html>`;
 
   const frame = document.createElement("iframe");
