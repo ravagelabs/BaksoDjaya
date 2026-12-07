@@ -4,7 +4,7 @@ import { useRouter } from "vue-router";
 import { ChevronDown, History, LogOut } from "@lucide/vue";
 import { authClient } from "@/lib/auth-client";
 import { api } from "@/lib/api";
-import { OUTLET_NAME } from "@/lib/format";
+import { OUTLET_NAME, setOutletName } from "@/lib/format";
 import { useUiStore } from "@/stores/ui";
 import { useOrderStore } from "@/stores/order";
 import BrandLogo from "@/components/BrandLogo.vue";
@@ -43,6 +43,25 @@ const NAV = [
   { to: "/laporan", label: "Laporan" },
   { to: "/pengaturan", label: "Pengaturan" },
 ];
+
+// ---- Mode coba gratis: nama usaha pendaftar + pengingat sisa hari (di POS live /trial/saya tidak ada) ----
+const outletName = ref(OUTLET_NAME);
+const trial = ref(null); // { namaUsaha, sisaHari, totalHari }
+onMounted(async () => {
+  try {
+    const info = await api("/trial/saya");
+    if (!info?.trial) return;
+    setOutletName(info.namaUsaha);
+    outletName.value = OUTLET_NAME;
+    trial.value = info;
+    if (new URLSearchParams(window.location.search).has("baru")) {
+      ui.toast(`Toko Anda siap. Gratis ${info.totalHari} hari, mulai hari ini.`);
+      router.replace({ query: {} });
+    }
+  } catch {
+    // bukan mode coba gratis
+  }
+});
 
 const firstName = computed(() => props.user.name?.split(" ")[0] ?? "");
 
@@ -130,7 +149,7 @@ async function confirmLogout() {
       </nav>
 
       <div class="flex shrink-0 items-center gap-4">
-        <span class="hidden text-[15px] font-medium text-white lg:inline">{{ OUTLET_NAME }}</span>
+        <span class="hidden text-[15px] font-medium text-white lg:inline">{{ outletName }}</span>
         <DropdownMenu>
           <DropdownMenuTrigger
             class="flex h-10 items-center gap-2 rounded-lg px-2 text-[15px] text-white/80 outline-none hover:bg-white/10 hover:text-white focus-visible:bg-white/10"
@@ -154,6 +173,17 @@ async function confirmLogout() {
         </DropdownMenu>
       </div>
     </header>
+
+    <div
+      v-if="trial"
+      class="flex h-9 shrink-0 items-center justify-center gap-2 bg-primary/10 px-4 text-[13px] text-foreground"
+      role="status"
+    >
+      <span class="font-semibold">Gratis {{ trial.totalHari }} hari</span>
+      <span class="text-muted-foreground">
+        {{ trial.sisaHari > 1 ? `sisa ${trial.sisaHari} hari lagi` : "berakhir hari ini" }}
+      </span>
+    </div>
 
     <main class="min-h-0 flex-1 overflow-hidden">
       <RouterView />

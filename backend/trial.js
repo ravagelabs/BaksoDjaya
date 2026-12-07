@@ -7,7 +7,9 @@
  *   Selama request berjalan, `db` (pg-promise) dan Better Auth diarahkan ke schema itu.
  * - Login: halaman login biasa (email + password). Dari landing page: POST /trial/start atau
  *   /trial/login -> kode sekali pakai -> GET /trial/masuk?kode=... -> langsung masuk.
- * - Setelah TRIAL_MINUTES (default 14 hari) akses dikunci; data disimpan TRIAL_KEEP_DAYS hari
+ * - Daftar lewat Google: GET /trial/google -> Google -> /trial/google/callback -> toko kosong baru,
+ *   langsung masuk. Aktif hanya bila GOOGLE_CLIENT_ID dan GOOGLE_CLIENT_SECRET diisi.
+ * - Setelah TRIAL_MINUTES (default 7 hari) akses dikunci; data disimpan TRIAL_KEEP_DAYS hari
  *   (default 7), lalu schema dihapus otomatis.
  * - Daftar pendaftar: GET /trial/admin?key=<TRIAL_ADMIN_KEY>
  */
@@ -23,7 +25,7 @@ import { buatAuth } from './auth.js';
 import { currentTenant, tenantStore } from './lib/tenant.js';
 
 const num = (v, d) => (v && Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
-const TRIAL_MINUTES = num(process.env.TRIAL_MINUTES, 14 * 24 * 60);
+const TRIAL_MINUTES = num(process.env.TRIAL_MINUTES, 7 * 24 * 60);
 const KEEP_DAYS = num(process.env.TRIAL_KEEP_DAYS, 7);
 const POOL_SIZE = num(process.env.TRIAL_POOL_SIZE, 2);
 const MAX_ACTIVE = num(process.env.TRIAL_MAX_ACTIVE, 200);
@@ -31,6 +33,12 @@ const MAX_PER_IP = num(process.env.TRIAL_MAX_PER_IP, 5);
 const ADMIN_KEY = process.env.TRIAL_ADMIN_KEY || '';
 const SECRET = process.env.BETTER_AUTH_SECRET || 'dev-secret';
 const COOKIE = 'rw_coba';
+// Daftar/masuk lewat Google (tanpa dua env ini tombolnya tidak tampil dan rutenya menolak)
+const G_ID = process.env.GOOGLE_CLIENT_ID || '';
+const G_SECRET = process.env.GOOGLE_CLIENT_SECRET || '';
+const googleAktif = Boolean(G_ID && G_SECRET);
+const G_CALLBACK = `${(process.env.PROD_URL || '').replace(/\/$/, '')}/trial/google/callback`;
+const G_STATE = 'rw_gstate';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const SQL_SKEMA = ['db/init/01-better-auth.sql', 'db/init/02-schema.sql', 'db/migrations/001_redesign.sql']
@@ -82,6 +90,7 @@ async function siapkanRegistry() {
             nama_usaha   TEXT,
             no_hp        TEXT
         )`);
+    await baseDb.none(`ALTER TABLE trial_registry ADD COLUMN IF NOT EXISTS via_google boolean NOT NULL DEFAULT false`);
     await baseDb.none(`CREATE UNIQUE INDEX IF NOT EXISTS trial_registry_email_key ON trial_registry (lower(email)) WHERE email IS NOT NULL`);
 }
 
@@ -163,10 +172,10 @@ async function klaim(ip, d) {
     return baseDb.oneOrNone(`
         UPDATE trial_registry
            SET status = 'active', claimed_at = now(), expires_at = now() + make_interval(mins => $1::int), ip = $2,
-               email = $3, nama = $4, nama_usaha = $5, no_hp = $6
+               email = $3, nama = $4, nama_usaha = $5, no_hp = $6, via_google = $7
          WHERE schema_name = (SELECT schema_name FROM trial_registry WHERE status = 'ready'
                                ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED)
-        RETURNING schema_name, expires_at`, [TRIAL_MINUTES, ip, d.email, d.nama, d.namaUsaha, d.noHp]);
+        RETURNING schema_name, expires_at`, [TRIAL_MINUTES, ip, d.email, d.nama, d.namaUsaha, d.noHp || null, Boolean(d.viaGoogle)]);
 }
 
 /** Schema mana yang punya akun dengan email ini (owner pendaftar, atau karyawan yang dibuat owner). */
@@ -282,41 +291,138 @@ const daftarCek = (b) => {
     return [d, null];
 };
 
+const SUDAH_ADA = 'Email ini sudah terdaftar. Silakan masuk dengan email dan password Anda.';
+
+/** Ambil satu toko kosong untuk pendaftar ini dan jadikan ia owner-nya. Mengembalikan { k } atau { galat }. */
+async function daftarkan(ip, d) {
+    if (await baseDb.oneOrNone(`SELECT 1 FROM trial_registry WHERE lower(email) = $1`, [d.email])) {
+        return { galat: { status: 409, kode: 'terdaftar', error: SUDAH_ADA } };
+    }
+    const { aktif, perIp } = await baseDb.one(`
+        SELECT count(*) FILTER (WHERE status = 'active' AND expires_at > now())::int AS aktif,
+               count(*) FILTER (WHERE ip = $1 AND claimed_at > now() - interval '1 hour')::int AS "perIp"
+          FROM trial_registry`, [ip]);
+    if (perIp >= MAX_PER_IP) return { galat: { status: 429, kode: 'sering', error: 'Terlalu banyak pendaftaran dari perangkat ini. Coba lagi nanti.' } };
+    if (aktif >= MAX_ACTIVE) return { galat: { status: 503, kode: 'penuh', error: 'Kuota demo sedang penuh. Silakan hubungi kami.' } };
+
+    let k = await klaim(ip, d);
+    if (!k) { await berurutan(siapkanSatu); k = await klaim(ip, d); }
+    void isiPool();
+    if (!k) return { galat: { status: 503, kode: 'belum-siap', error: 'Demo belum siap. Silakan coba lagi sebentar.' } };
+
+    const t = tenantFor(k.schema_name);
+    await t.db.tx(async (tx) => {
+        const owner = await tx.one(`SELECT id FROM "user" WHERE role = 'owner' ORDER BY "createdAt" LIMIT 1`);
+        await tx.none(`UPDATE "user" SET email = $1, name = $2, "updatedAt" = now() WHERE id = $3`, [d.email, d.nama, owner.id]);
+        await tx.none(`UPDATE account SET password = $1, "updatedAt" = now() WHERE "userId" = $2 AND "providerId" = 'credential'`, [await hashPassword(d.password), owner.id]);
+    });
+    cacheAktif.set(k.schema_name, k.expires_at);
+    console.log(`[trial] ${k.schema_name} didaftarkan oleh ${d.email} (${d.namaUsaha})${d.viaGoogle ? ' lewat Google' : ''}, habis ${k.expires_at.toISOString()}`);
+    return { k };
+}
+
 async function mulai(req, res) {
     const [d, galat] = daftarCek(req.body ?? {});
     if (galat) return res.status(400).json({ error: galat });
-    const ip = req.ip || 'unknown';
     try {
-        if (await baseDb.oneOrNone(`SELECT 1 FROM trial_registry WHERE lower(email) = $1`, [d.email])) {
-            return res.status(409).json({ error: 'Email ini sudah terdaftar. Silakan masuk dengan email dan password Anda.' });
-        }
-        const { aktif, perIp } = await baseDb.one(`
-            SELECT count(*) FILTER (WHERE status = 'active' AND expires_at > now())::int AS aktif,
-                   count(*) FILTER (WHERE ip = $1 AND claimed_at > now() - interval '1 hour')::int AS "perIp"
-              FROM trial_registry`, [ip]);
-        if (perIp >= MAX_PER_IP) return res.status(429).json({ error: 'Terlalu banyak pendaftaran dari perangkat ini. Coba lagi nanti.' });
-        if (aktif >= MAX_ACTIVE) return res.status(503).json({ error: 'Kuota demo sedang penuh. Silakan hubungi kami.' });
-
-        let k = await klaim(ip, d);
-        if (!k) { await berurutan(siapkanSatu); k = await klaim(ip, d); }
-        void isiPool();
-        if (!k) return res.status(503).json({ error: 'Demo belum siap. Silakan coba lagi sebentar.' });
-
-        const t = tenantFor(k.schema_name);
-        await t.db.tx(async (tx) => {
-            const owner = await tx.one(`SELECT id FROM "user" WHERE role = 'owner' ORDER BY "createdAt" LIMIT 1`);
-            await tx.none(`UPDATE "user" SET email = $1, name = $2, "updatedAt" = now() WHERE id = $3`, [d.email, d.nama, owner.id]);
-            await tx.none(`UPDATE account SET password = $1, "updatedAt" = now() WHERE "userId" = $2 AND "providerId" = 'credential'`, [await hashPassword(d.password), owner.id]);
-        });
-        cacheAktif.set(k.schema_name, k.expires_at);
-        console.log(`[trial] ${k.schema_name} didaftarkan oleh ${d.email} (${d.namaUsaha}), habis ${k.expires_at.toISOString()}`);
+        const h = await daftarkan(req.ip || 'unknown', d);
+        if (h.galat) return res.status(h.galat.status).json({ error: h.galat.error });
+        const k = h.k;
         return res.json({ ok: true, expiresAt: k.expires_at.toISOString(), kode: buatKode({ schema: k.schema_name, email: d.email, password: d.password }) });
     } catch (err) {
         if (String(err).includes('trial_registry_email_key')) {
-            return res.status(409).json({ error: 'Email ini sudah terdaftar. Silakan masuk dengan email dan password Anda.' });
+            return res.status(409).json({ error: SUDAH_ADA });
         }
         console.error('[trial] start:', err);
         return res.status(500).json({ error: 'Demo belum berhasil disiapkan. Silakan coba lagi.' });
+    }
+}
+
+// ---------- daftar / masuk lewat Google ----------
+const kembali = (res, galat) => res.redirect(302, `/kasir?galat=${galat}`);
+
+/** GET /trial/google[?usaha=Nama Usaha] : lempar ke layar pilih akun Google. */
+function mulaiGoogle(req, res) {
+    if (!googleAktif) return kembali(res, 'google');
+    const state = randomBytes(16).toString('hex');
+    const usaha = String(req.query.usaha ?? '').trim().slice(0, 100);
+    res.cookie(G_STATE, `${state}.${Buffer.from(usaha).toString('base64url')}`, {
+        httpOnly: true, sameSite: 'lax', secure: req.secure, path: '/trial/google', maxAge: 10 * 60_000,
+    });
+    const q = new URLSearchParams({
+        client_id: G_ID, redirect_uri: G_CALLBACK, response_type: 'code',
+        scope: 'openid email profile', state, prompt: 'select_account',
+    });
+    return res.redirect(302, `https://accounts.google.com/o/oauth2/v2/auth?${q}`);
+}
+
+/** Tukar kode dari Google dengan identitas. Token diambil langsung dari Google lewat HTTPS. */
+async function identitasGoogle(code) {
+    const r = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ code, client_id: G_ID, client_secret: G_SECRET, redirect_uri: G_CALLBACK, grant_type: 'authorization_code' }),
+    });
+    if (!r.ok) return null;
+    const { id_token: idToken } = await r.json();
+    const bagian = String(idToken ?? '').split('.');
+    if (bagian.length !== 3) return null;
+    const p = JSON.parse(Buffer.from(bagian[1], 'base64url').toString('utf8'));
+    const issOk = p.iss === 'https://accounts.google.com' || p.iss === 'accounts.google.com';
+    if (!issOk || p.aud !== G_ID || !(p.exp * 1000 > Date.now())) return null;
+    if (!p.email || (p.email_verified !== true && p.email_verified !== 'true')) return null;
+    return { email: String(p.email).toLowerCase(), nama: String(p.name || p.given_name || p.email.split('@')[0]).slice(0, 80) };
+}
+
+/** GET /trial/google/callback : akun baru -> toko kosong baru; akun lama -> masuk ke tokonya. */
+async function selesaiGoogle(req, res) {
+    const m = new RegExp(`(?:^|;\\s*)${G_STATE}=([^;]+)`).exec(req.headers.cookie || '');
+    res.clearCookie(G_STATE, { path: '/trial/google' });
+    const [state, usahaB64 = ''] = m ? decodeURIComponent(m[1]).split('.') : [];
+    const a = Buffer.from(String(req.query.state ?? '')), b = Buffer.from(state ?? '');
+    if (!googleAktif || !state || a.length !== b.length || !timingSafeEqual(a, b) || !req.query.code) return kembali(res, 'google');
+    try {
+        const g = await identitasGoogle(String(req.query.code));
+        if (!g) return kembali(res, 'google');
+        const password = randomBytes(24).toString('hex'); // tidak pernah diperlihatkan; diganti tiap masuk lewat Google
+
+        let reg = await baseDb.oneOrNone(`SELECT schema_name, status, expires_at, via_google FROM trial_registry WHERE lower(email) = $1`, [g.email]);
+        let baru = false;
+        if (!reg) {
+            // Email karyawan di toko orang lain tidak boleh membuat toko baru (login-nya jadi rancu)
+            if (await cariSchema(g.email)) return kembali(res, 'pakai-password');
+            const usaha = Buffer.from(usahaB64, 'base64url').toString('utf8').trim();
+            const d = { email: g.email, nama: g.nama, namaUsaha: usaha.length >= 2 ? usaha : `Usaha ${g.nama.split(' ')[0]}`, noHp: null, password, viaGoogle: true };
+            const h = await daftarkan(req.ip || 'unknown', d);
+            if (h.galat) return kembali(res, h.galat.kode);
+            reg = h.k; baru = true;
+        } else {
+            if (!reg.via_google) return kembali(res, 'pakai-password');
+            if (reg.status !== 'active' || !reg.expires_at || reg.expires_at.getTime() <= Date.now()) return kembali(res, 'habis');
+            await tenantFor(reg.schema_name).db.none(`
+                UPDATE account SET password = $1, "updatedAt" = now()
+                 WHERE "providerId" = 'credential' AND "userId" = (SELECT id FROM "user" WHERE lower(email) = $2)`, [await hashPassword(password), g.email]);
+        }
+        const r = await masukKeSchema(req, res, reg.schema_name, g.email, password, reg.expires_at);
+        if (!r.ok) return kembali(res, 'google');
+        return res.redirect(302, baru ? '/kasir?baru=1' : '/kasir');
+    } catch (err) {
+        console.error('[trial] google:', err);
+        return kembali(res, 'google');
+    }
+}
+
+/** GET /trial/saya : info masa coba toko yang sedang dibuka (untuk banner di aplikasi). */
+async function saya(req, res) {
+    try {
+        const schema = bacaCookie(req);
+        const row = schema ? await baseDb.oneOrNone(`SELECT nama_usaha, expires_at FROM trial_registry WHERE schema_name = $1 AND status = 'active'`, [schema]) : null;
+        if (!row?.expires_at) return res.json({ trial: false });
+        const sisaHari = Math.max(0, Math.ceil((row.expires_at.getTime() - Date.now()) / 86400_000));
+        return res.json({ trial: true, namaUsaha: row.nama_usaha, expiresAt: row.expires_at.toISOString(), sisaHari, totalHari: Math.round(TRIAL_MINUTES / 1440) });
+    } catch (err) {
+        console.error('[trial] saya:', err);
+        return res.json({ trial: false });
     }
 }
 
@@ -395,7 +501,10 @@ export function setupTrial(app) {
     // Di belakang proxy Coolify: IP asli pengunjung (pembatasan) & deteksi https (cookie Secure)
     app.set('trust proxy', true);
     const json = express.json();
-    app.get('/trial/status', (_req, res) => res.json({ trial: true, minutes: TRIAL_MINUTES, keepDays: KEEP_DAYS }));
+    app.get('/trial/status', (_req, res) => res.json({ trial: true, minutes: TRIAL_MINUTES, keepDays: KEEP_DAYS, google: googleAktif }));
+    app.get('/trial/google', mulaiGoogle);
+    app.get('/trial/google/callback', selesaiGoogle);
+    app.get('/trial/saya', saya);
     app.get('/trial/admin', admin);
     app.post('/trial/start', json, mulai);
     app.post('/trial/login', json, loginLanding);
@@ -420,5 +529,5 @@ export function setupTrial(app) {
         }
     })();
     setInterval(() => void bersihkan(), 60_000).unref();
-    console.log(`[trial] Mode coba gratis aktif: ${TRIAL_MINUTES} menit per pendaftar, data disimpan ${KEEP_DAYS} hari, pool ${POOL_SIZE}`);
+    console.log(`[trial] Mode coba gratis aktif: ${TRIAL_MINUTES} menit per pendaftar, data disimpan ${KEEP_DAYS} hari, pool ${POOL_SIZE}, Google ${googleAktif ? 'aktif' : 'mati'}`);
 }

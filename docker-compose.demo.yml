@@ -19,9 +19,12 @@ services:
       RESEND_API_KEY: ${RESEND_API_KEY:-re_demo}
       EXTRA_ORIGINS: ${EXTRA_ORIGINS:-}
       TRIAL_MODE: ${TRIAL_MODE:-1}
-      TRIAL_MINUTES: ${TRIAL_MINUTES:-20160}     # 14 hari
+      TRIAL_MINUTES: ${TRIAL_MINUTES:-10080}     # 7 hari
       TRIAL_KEEP_DAYS: ${TRIAL_KEEP_DAYS:-7}
       TRIAL_POOL_SIZE: ${TRIAL_POOL_SIZE:-2}
       TRIAL_MAX_ACTIVE: ${TRIAL_MAX_ACTIVE:-200}
       TRIAL_MAX_PER_IP: ${TRIAL_MAX_PER_IP:-5}
       TRIAL_ADMIN_KEY: ${TRIAL_ADMIN_KEY:-}
+      # Daftar lewat Google. Redirect URI di Google Cloud: ${PROD_URL}/trial/google/callback
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}

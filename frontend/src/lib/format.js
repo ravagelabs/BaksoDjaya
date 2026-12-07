@@ -1,5 +1,9 @@
 export const OUTLET_TZ = "Asia/Jakarta";
-export const OUTLET_NAME = "Bakso Djaya";
+// `let` supaya mode coba gratis bisa memasang nama usaha pendaftar (struk, header, pengaturan)
+export let OUTLET_NAME = "Bakso Djaya";
+export function setOutletName(nama) {
+  if (nama) OUTLET_NAME = nama;
+}
 export const OUTLET_BRANCH = "Outlet utama";
 
 export const rupiah = new Intl.NumberFormat("id-ID", {
