@@ -146,8 +146,8 @@ async function confirmLogout() {
 </script>
 
 <template>
-  <div class="flex h-dvh flex-col overflow-hidden bg-card pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
-    <header class="flex h-16 shrink-0 items-center gap-6 border-b bg-card px-6 text-foreground">
+  <div class="flex h-dvh flex-col overflow-hidden bg-card pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] print:h-auto print:overflow-visible">
+    <header class="flex h-16 shrink-0 items-center gap-6 border-b bg-card px-6 text-foreground print:hidden">
       <RouterLink to="/kasir" class="flex shrink-0 items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/40">
         <BrandLogo variant="light" class="!h-8" />
       </RouterLink>
@@ -202,7 +202,7 @@ async function confirmLogout() {
       </div>
     </header>
 
-    <main class="min-h-0 flex-1 overflow-hidden">
+    <main class="min-h-0 flex-1 overflow-hidden print:overflow-visible">
       <RouterView />
     </main>
 
