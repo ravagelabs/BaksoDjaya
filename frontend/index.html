@@ -17,7 +17,7 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <style>
       /* Splash screen: tampil instan sebelum JavaScript dimuat, dihilangkan oleh App.vue */
-      html.splashing { background: #51366f; }
+      html.splashing { background: #ffffff; }
       #splash {
         position: fixed;
         inset: 0;
@@ -25,13 +25,13 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        background: #51366f;
+        background: #ffffff;
         transition: opacity 0.35s ease;
       }
       #splash img {
         height: 40px;
         width: auto;
-        filter: brightness(0) invert(1);
+        filter: brightness(0);
         animation: splash-in 0.6s ease-out both;
         user-select: none;
         -webkit-user-drag: none;
