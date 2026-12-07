@@ -13,6 +13,8 @@ import uploadsRouter, { UPLOAD_DIR } from './routes/uploads.js'
 import eventsRouter from './routes/events.js'
 import { auth } from './auth.js';
 import { toNodeHandler } from 'better-auth/node';
+import { setupTrial } from './trial.js';
+import { trialMode } from './lib/tenant.js';
 import path from "path";
 import { fileURLToPath } from "url";
 
@@ -23,8 +25,11 @@ const __dirname = path.dirname(__filename);
 
 const url = process.env.DEV_MODE? process.env.DEV_URL : process.env.PROD_URL;
 
+// EXTRA_ORIGINS (opsional, dipisah koma): domain lain yang boleh memanggil API, mis. landing page coba gratis
+const origins = [url, ...(process.env.EXTRA_ORIGINS || '').split(',').map((o) => o.trim()).filter(Boolean)];
+
 app.use(cors({
-    origin: url,
+    origin: origins.length > 1 ? origins : url,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
     credentials: true,
 }))
@@ -33,6 +38,9 @@ app.use(express.static(path.join(__dirname, 'dist')));
 
 // Foto menu yang di-upload dari halaman Pengaturan
 app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '30d', immutable: true }));
+
+// Hanya di deployment demo "Coba gratis" (lihat trial.js). POS live tidak menyetel TRIAL_MODE.
+if (trialMode) setupTrial(app);
 
 app.all('/api/auth/*splat', toNodeHandler(auth));
 

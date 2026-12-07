@@ -1,0 +1,27 @@
+# Deployment DEMO "Coba gratis" POS F&B (Coolify resource terpisah dari POS live).
+# Nama service sengaja unik dan TANPA container_name, supaya tidak bentrok dengan container live
+# (bakso_djaya_app) di network bersama Coolify.
+services:
+  fnb-demo-app:
+    build:
+      context: .
+      dockerfile: dockerfile
+    restart: unless-stopped
+    expose:
+      - 3000
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DB_URL_PROD: ${DATABASE_URL}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
+      BETTER_AUTH_URL: ${PROD_URL}
+      PROD_URL: ${PROD_URL}
+      RESEND_API_KEY: ${RESEND_API_KEY:-re_demo}
+      EXTRA_ORIGINS: ${EXTRA_ORIGINS:-}
+      TRIAL_MODE: ${TRIAL_MODE:-1}
+      TRIAL_MINUTES: ${TRIAL_MINUTES:-20160}     # 14 hari
+      TRIAL_KEEP_DAYS: ${TRIAL_KEEP_DAYS:-7}
+      TRIAL_POOL_SIZE: ${TRIAL_POOL_SIZE:-2}
+      TRIAL_MAX_ACTIVE: ${TRIAL_MAX_ACTIVE:-200}
+      TRIAL_MAX_PER_IP: ${TRIAL_MAX_PER_IP:-5}
+      TRIAL_ADMIN_KEY: ${TRIAL_ADMIN_KEY:-}

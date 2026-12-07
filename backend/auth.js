@@ -7,13 +7,12 @@ const url = process.env.DEV_MODE? process.env.DEV_URL : process.env.PROD_URL;
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
-export const auth = betterAuth({
+/** Membuat instance Better Auth untuk satu koneksi database (dipakai juga per schema di mode coba gratis). */
+export const buatAuth = (pool) => betterAuth({
     trustedOrigins: [
         url
     ],
-    database: new Pool({
-        connectionString: dbUrl
-    }),
+    database: pool,
     user: {
         additionalFields: {
             role: {
@@ -50,3 +49,4 @@ export const auth = betterAuth({
     // }
 });
 
+export const auth = buatAuth(new Pool({ connectionString: dbUrl }));
