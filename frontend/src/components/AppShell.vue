@@ -47,6 +47,7 @@ const NAV = [
 // ---- Mode coba gratis: nama usaha pendaftar + pengingat sisa hari (di POS live /trial/saya tidak ada) ----
 const outletName = ref(OUTLET_NAME);
 const trial = ref(null); // { namaUsaha, sisaHari, totalHari }
+const trialDicek = ref(false); // jangan tampilkan nama default sebelum /trial/saya selesai
 onMounted(async () => {
   try {
     const info = await api("/trial/saya");
@@ -60,6 +61,8 @@ onMounted(async () => {
     }
   } catch {
     // bukan mode coba gratis
+  } finally {
+    trialDicek.value = true;
   }
 });
 
@@ -156,7 +159,7 @@ async function confirmLogout() {
         <span v-if="trial" class="hidden text-[14px] text-muted-foreground lg:inline" role="status">
           Uji coba · {{ trial.sisaHari > 1 ? `${trial.sisaHari} hari lagi` : "berakhir hari ini" }}
         </span>
-        <span v-else class="hidden text-[15px] font-medium lg:inline">{{ outletName }}</span>
+        <span v-else-if="trialDicek" class="hidden text-[15px] font-medium lg:inline">{{ outletName }}</span>
         <DropdownMenu>
           <DropdownMenuTrigger
             class="flex size-10 items-center justify-center rounded-full bg-primary text-[14px] font-semibold text-primary-foreground outline-none hover:opacity-90 focus-visible:ring-3 focus-visible:ring-ring/40"
