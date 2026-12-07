@@ -26,6 +26,16 @@ export const longDate = (d = new Date()) =>
     timeZone: OUTLET_TZ,
   }).format(new Date(d));
 
+// Jam berjalan untuk header kasir, mis. "18.01.23"
+export const jamDetik = (d = new Date()) =>
+  new Intl.DateTimeFormat("id-ID", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+    timeZone: OUTLET_TZ,
+  }).format(new Date(d));
+
 export const shortDate = (d) =>
   new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "long", year: "numeric", timeZone: OUTLET_TZ }).format(
     new Date(d)

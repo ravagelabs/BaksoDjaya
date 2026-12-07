@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, onMounted, onUnmounted } from "vue";
 import { useRouter } from "vue-router";
 import { ArrowRight, ChevronDown, FilePenLine, Minus, Plus, Printer, Search, Trash2, UserRound, X } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import {
   formatRp,
   number,
   longDate,
+  jamDetik,
   orderNo,
   KASIR_ORDER_TYPES,
   splitName,
@@ -30,6 +31,14 @@ const ui = useUiStore();
 const router = useRouter();
 
 onMounted(() => catalog.load());
+
+// ---- Jam berjalan (tanggal, jam, menit, detik) ----
+const sekarang = ref(new Date());
+let detak;
+onMounted(() => {
+  detak = setInterval(() => (sekarang.value = new Date()), 1000);
+});
+onUnmounted(() => clearInterval(detak));
 
 // ---- Menu: cari dan filter kategori ----
 const query = ref("");
@@ -208,6 +217,10 @@ function goPay() {
           >
             {{ OUTLET_BRANCH }}
             <ChevronDown class="size-4 text-muted-foreground" />
+          </span>
+          <span class="ml-auto hidden shrink-0 text-right leading-tight sm:block" aria-label="Waktu sekarang">
+            <span class="block text-[22px] font-bold tabular-nums tracking-tight">{{ jamDetik(sekarang) }}</span>
+            <span class="block text-[13px] text-muted-foreground">{{ longDate(sekarang) }}</span>
           </span>
         </div>
 
