@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted } from "vue";
+import { ref, onMounted, nextTick } from "vue";
 import QRCode from "qrcode";
 import { Printer, ArrowLeft } from "@lucide/vue";
 import { api } from "@/lib/api";
@@ -9,7 +9,17 @@ import { OUTLET_NAME } from "@/lib/format";
 const kartu = ref([]);
 const loading = ref(true);
 const error = ref("");
-const cetak = () => window.print();
+const satu = ref(null); // id meja yang dicetak sendiri; null = cetak semua
+const cetak = () => {
+  satu.value = null;
+  window.print();
+};
+async function cetakSatu(id) {
+  satu.value = id;
+  await nextTick(); // tunggu kartu lain disembunyikan dulu sebelum dialog cetak
+  window.print();
+  satu.value = null;
+}
 
 onMounted(async () => {
   try {
@@ -57,12 +67,20 @@ onMounted(async () => {
         v-for="k in kartu"
         :key="k.id"
         class="flex break-inside-avoid flex-col items-center rounded-2xl border bg-card p-5 text-center print:rounded-xl"
+        :class="satu && satu !== k.id ? 'print:hidden' : ''"
       >
         <p class="text-[13px] font-medium uppercase tracking-wide text-muted-foreground">{{ OUTLET_NAME }}</p>
         <p class="mt-1 text-[30px] font-extrabold leading-none tracking-tight">Meja {{ k.code }}</p>
         <img :src="k.gambar" :alt="`QR pesan meja ${k.code}`" class="mt-4 aspect-square w-full max-w-[200px]" />
         <p class="mt-3 text-[15px] font-semibold">Scan untuk pesan</p>
         <p class="text-[13px] text-muted-foreground">Pilih menu dari HP Anda</p>
+        <button
+          type="button"
+          class="mt-4 flex h-10 items-center gap-2 rounded-xl border px-4 text-[14px] font-semibold text-primary hover:bg-muted/60 print:hidden"
+          @click="cetakSatu(k.id)"
+        >
+          <Printer class="size-4" /> Cetak meja {{ k.code }}
+        </button>
       </div>
     </div>
   </div>
