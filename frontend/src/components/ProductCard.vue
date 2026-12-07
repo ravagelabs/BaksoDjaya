@@ -13,22 +13,19 @@ const disabled = computed(() => !props.product.is_available);
 </script>
 
 <template>
-  <div
-    class="group relative flex flex-col overflow-hidden rounded-[18px] border bg-card p-2.5 transition"
-    :class="disabled ? 'opacity-60' : 'hover:border-primary/30 hover:shadow-card'"
-  >
+  <div class="group relative flex flex-col" :class="disabled ? 'opacity-60' : ''">
     <button
       type="button"
-      class="flex flex-1 flex-col text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/40 rounded-xl"
+      class="flex flex-1 flex-col rounded-2xl text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/40"
       :disabled="disabled"
       :aria-label="`Sesuaikan ${titleCase(product.name)}`"
       @click="emit('open', product)"
     >
-      <div class="relative overflow-hidden rounded-xl bg-[#f6efe7]">
+      <div class="relative overflow-hidden rounded-2xl bg-[#efe6dc]">
         <img
           :src="assetUrl(product.picture)"
           :alt="titleCase(product.name)"
-          class="aspect-[4/3] w-full object-cover"
+          class="aspect-[4/3] w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
           loading="lazy"
         />
         <span
@@ -38,14 +35,14 @@ const disabled = computed(() => !props.product.is_available);
           Stok habis
         </span>
       </div>
-      <p class="mt-3 px-1.5 text-[17px] font-semibold leading-snug">{{ titleCase(product.name) }}</p>
-      <p class="tabular mt-1 px-1.5 pb-1 text-[15px] text-muted-foreground">
+      <p class="mt-3 pr-14 text-[19px] font-bold leading-snug">{{ titleCase(product.name) }}</p>
+      <p class="tabular mt-0.5 pr-14 text-[17px] text-foreground/80">
         <span v-if="product.isPaket">mulai </span>{{ formatRp(product.price) }}
       </p>
     </button>
     <button
       type="button"
-      class="absolute right-3.5 bottom-3.5 flex size-11 items-center justify-center rounded-full bg-secondary text-primary transition-colors hover:bg-primary hover:text-primary-foreground disabled:pointer-events-none"
+      class="absolute right-0 bottom-1 flex size-11 items-center justify-center rounded-xl border bg-card text-primary shadow-xs transition-colors hover:bg-primary hover:text-primary-foreground active:scale-95 disabled:pointer-events-none"
       :disabled="disabled"
       :aria-label="`Tambah ${titleCase(product.name)}`"
       @click="emit('quickAdd', product)"
