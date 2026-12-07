@@ -35,7 +35,13 @@ app.use(cors({
     credentials: true,
 }))
 
-app.use(express.static(path.join(__dirname, 'dist')));
+// index.html jangan disimpan browser (HP pelanggan harus selalu dapat versi terbaru);
+// file JS/CSS bernama hash boleh disimpan lama.
+app.use(express.static(path.join(__dirname, 'dist'), {
+    setHeaders: (res, file) => {
+        if (file.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
+    },
+}));
 
 // Foto menu yang di-upload dari halaman Pengaturan
 app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '30d', immutable: true }));
@@ -72,6 +78,7 @@ app.use('/pesan', pesanRouter);
 app.use('/events', eventsRouter);
 
 app.get('{*splat}', (req, res) => {
+    res.setHeader('Cache-Control', 'no-cache');
     res.sendFile(path.join(__dirname, 'dist', 'index.html'));
 });
 
