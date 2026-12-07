@@ -4,6 +4,10 @@ import { authClient } from "@/lib/auth-client";
 import Login from "@/components/Login.vue";
 import LoadingScreen from "@/components/LoadingScreen.vue";
 import AppShell from "@/components/AppShell.vue";
+import PesanView from "@/views/PesanView.vue";
+
+// Pelanggan yang scan QR meja tidak perlu login
+const halamanPelanggan = window.location.pathname === "/pesan";
 
 const session = authClient.useSession();
 
@@ -29,7 +33,7 @@ function hideSplash() {
 watch(
   () => session.value.isPending,
   (pending) => {
-    if (!pending) hideSplash();
+    if (!pending || halamanPelanggan) hideSplash();
   },
   { immediate: true }
 );
@@ -40,7 +44,8 @@ function retry() {
 </script>
 
 <template>
-  <template v-if="!session.isPending">
+  <PesanView v-if="halamanPelanggan" />
+  <template v-else-if="!session.isPending">
     <LoadingScreen v-if="session.error" failed @retry="retry" />
     <AppShell v-else-if="session.data" :user="session.data.user" />
     <Login v-else />
