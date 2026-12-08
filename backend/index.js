@@ -35,6 +35,17 @@ app.use(cors({
     credentials: true,
 }))
 
+// REDIRECT_HOSTS (opsional, dipisah koma): alamat lama yang diteruskan ke PROD_URL
+// (path + query ikut, jadi QR meja yang sudah dicetak tetap jalan). Host yang sama
+// dengan PROD_URL tidak pernah diteruskan.
+const hostUtama = (() => { try { return new URL(url).host; } catch { return ''; } })();
+const hostLama = (process.env.REDIRECT_HOSTS || '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
+app.use((req, res, next) => {
+    const host = String(req.headers.host || '').toLowerCase();
+    if (req.method !== 'GET' || !hostUtama || host === hostUtama || !hostLama.includes(host)) return next();
+    return res.redirect(302, `${url.replace(/\/$/, '')}${req.originalUrl}`);
+});
+
 // index.html jangan disimpan browser (HP pelanggan harus selalu dapat versi terbaru);
 // file JS/CSS bernama hash boleh disimpan lama.
 app.use(express.static(path.join(__dirname, 'dist'), {
