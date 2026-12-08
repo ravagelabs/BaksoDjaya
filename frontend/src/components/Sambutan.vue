@@ -6,6 +6,7 @@ import BrandLogo from "@/components/BrandLogo.vue";
 
 // Layar sambutan sekali tampil untuk toko baru: pilih kebutuhan, lalu isi nama usaha.
 // Hanya Resto & Kafe yang sudah bisa dipakai; produk lain dicatat sebagai minat pendaftar.
+// Kartu dengan `gambar` menampilkan tampilan asli aplikasinya; yang belum punya memakai ikon.
 const props = defineProps({
   namaUsaha: { type: String, default: "" },
   totalHari: { type: Number, default: 7 },
@@ -13,7 +14,7 @@ const props = defineProps({
 const emit = defineEmits(["selesai"]);
 
 const PRODUK = [
-  { id: "resto", ikon: UtensilsCrossed, nama: "Resto & Kafe", isi: "Kasir, meja, dapur, pesan lewat QR, dan laporan penjualan.", siap: true },
+  { id: "resto", ikon: UtensilsCrossed, nama: "Resto & Kafe", isi: "Kasir, meja, dapur, pesan lewat QR, dan laporan penjualan.", siap: true, gambar: "/brand/preview-resto.webp" },
   { id: "bengkel", ikon: Wrench, nama: "Bengkel", isi: "Antrean servis, estimasi biaya, dan kabar pengerjaan ke pelanggan." },
   { id: "retail-hobi", ikon: Layers, nama: "Toko Kartu & Hobi", isi: "Stok per kartu, harga pasar, titip jual, dan kasir toko." },
   { id: "workspace", ikon: LayoutDashboard, nama: "Workspace Tim", isi: "Tugas, agenda, dan kebiasaan tim dalam satu tempat." },
@@ -64,16 +65,24 @@ async function simpan() {
             v-for="p in PRODUK"
             :key="p.id"
             type="button"
-            class="relative flex min-h-[148px] flex-col rounded-2xl border p-5 text-left outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/40"
+            class="relative flex min-h-[148px] flex-col overflow-hidden rounded-2xl border p-5 text-left outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/40"
             :class="p.siap ? 'border-primary bg-primary/5' : minat.includes(p.id) ? 'border-primary' : 'hover:bg-muted/50'"
             :aria-pressed="p.siap ? undefined : minat.includes(p.id)"
             @click="pilih(p)"
           >
-            <component :is="p.ikon" class="size-7 text-primary" />
-            <p class="mt-3 text-[18px] font-semibold">{{ p.nama }}</p>
+            <img
+              v-if="p.gambar"
+              :src="p.gambar"
+              :alt="`Tampilan ${p.nama}`"
+              width="800"
+              height="460"
+              class="-mx-5 -mt-5 mb-4 block w-[calc(100%+2.5rem)] max-w-none border-b"
+            />
+            <component :is="p.ikon" v-else class="size-7 text-primary" />
+            <p class="text-[18px] font-semibold" :class="p.gambar ? '' : 'mt-3'">{{ p.nama }}</p>
             <p class="mt-1 text-[14px] text-muted-foreground">{{ p.isi }}</p>
             <span
-              class="absolute top-4 right-4 flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-medium"
+              class="absolute top-4 right-4 flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-medium shadow-sm"
               :class="p.siap || minat.includes(p.id) ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'"
             >
               <Check v-if="p.siap || minat.includes(p.id)" class="size-3.5" />

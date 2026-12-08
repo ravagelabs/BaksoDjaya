@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted } from "vue";
+import { ref, computed, onMounted } from "vue";
 import { authClient } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,6 +12,12 @@ const password = ref("");
 const loading = ref(false);
 const error = ref("");
 const lihatSandi = ref(false);
+// Masa coba habis: beri jalan langsung ke WhatsApp untuk berlangganan (datanya masih disimpan)
+const habis = ref(false);
+const linkLangganan = computed(() => {
+  const pesan = `Halo Ravage Works, masa coba Ravage POS saya sudah habis dan saya ingin berlangganan.${email.value ? ` Email saya ${email.value}.` : ""}`;
+  return `https://wa.me/6287787066513?text=${encodeURIComponent(pesan)}`;
+});
 
 // Mode coba gratis: tombol Google + pesan kalau proses Google gagal (di POS live /trial/status tidak ada)
 const API_URL = import.meta.env.VITE_API_URL || "";
@@ -28,6 +34,7 @@ const GALAT = {
 onMounted(async () => {
   const galat = new URLSearchParams(window.location.search).get("galat");
   if (galat) error.value = GALAT[galat] ?? GALAT.google;
+  habis.value = galat === "habis";
   try {
     const res = await fetch(`${API_URL}/trial/status`);
     const info = res.ok ? await res.json() : null;
@@ -43,6 +50,7 @@ onMounted(async () => {
 async function submit() {
   loading.value = true;
   error.value = "";
+  habis.value = false;
   const { error: err } = await authClient.signIn.email({
     email: email.value,
     password: password.value,
@@ -50,6 +58,7 @@ async function submit() {
   loading.value = false;
   // On success, useSession() in App.vue updates and the app shell is rendered
   if (err) error.value = err.message ?? "Gagal masuk";
+  habis.value = err?.code === "TRIAL_EXPIRED";
 }
 </script>
 
@@ -126,6 +135,15 @@ async function submit() {
             </div>
           </div>
           <p v-if="error" class="text-sm text-destructive">{{ error }}</p>
+          <a
+            v-if="habis"
+            :href="linkLangganan"
+            target="_blank"
+            rel="noopener"
+            class="flex h-12 items-center justify-center rounded-2xl border border-primary text-[16px] font-semibold text-primary outline-none hover:bg-primary/5 focus-visible:ring-3 focus-visible:ring-ring/40"
+          >
+            Lanjut berlangganan lewat WhatsApp
+          </a>
           <Button type="submit" class="mt-2 h-14 rounded-2xl text-[17px]" :disabled="loading">
             {{ loading ? "Memeriksa..." : "Masuk" }}
           </Button>
