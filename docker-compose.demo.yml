@@ -19,6 +19,7 @@ services:
       RESEND_API_KEY: ${RESEND_API_KEY:-re_demo}
       EXTRA_ORIGINS: ${EXTRA_ORIGINS:-}
       REDIRECT_HOSTS: ${REDIRECT_HOSTS:-coba-fnb.ravagelabs.id}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-ign2ryan@gmail.com}
       TRIAL_MODE: ${TRIAL_MODE:-1}
       TRIAL_MINUTES: ${TRIAL_MINUTES:-10080}     # 7 hari
       TRIAL_KEEP_DAYS: ${TRIAL_KEEP_DAYS:-7}

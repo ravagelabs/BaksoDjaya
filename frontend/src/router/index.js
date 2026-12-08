@@ -14,6 +14,8 @@ const router = createRouter({
     { path: '/transaksi/bayar', name: 'bayar', component: () => import('@/views/PembayaranView.vue') },
     { path: '/laporan', name: 'laporan', component: () => import('@/views/LaporanView.vue') },
     { path: '/pengaturan', name: 'pengaturan', component: () => import('@/views/PengaturanView.vue') },
+    // Khusus pemilik Ravage POS (server menolak akun lain)
+    { path: '/admin', name: 'admin', component: () => import('@/views/AdminView.vue') },
     { path: '/:pathMatch(.*)*', redirect: '/kasir' },
   ],
 })

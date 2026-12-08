@@ -34,6 +34,9 @@ const POOL_SIZE = num(process.env.TRIAL_POOL_SIZE, 2);
 const MAX_ACTIVE = num(process.env.TRIAL_MAX_ACTIVE, 200);
 const MAX_PER_IP = num(process.env.TRIAL_MAX_PER_IP, 5);
 const ADMIN_KEY = process.env.TRIAL_ADMIN_KEY || '';
+// Pemilik Ravage POS: email (dipisah koma) yang boleh membuka halaman /admin setelah masuk seperti biasa
+const ADMIN_EMAILS = (process.env.ADMIN_EMAILS || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+const HARI_LANGGANAN = 30;
 const SECRET = process.env.BETTER_AUTH_SECRET || 'dev-secret';
 const COOKIE = 'rw_coba';
 // Daftar/masuk lewat Google (tanpa dua env ini tombolnya tidak tampil dan rutenya menolak)
@@ -116,6 +119,8 @@ async function siapkanRegistry() {
             no_hp        TEXT
         )`);
     await baseDb.none(`ALTER TABLE trial_registry ADD COLUMN IF NOT EXISTS via_google boolean NOT NULL DEFAULT false`);
+    // 'coba' = masa coba gratis, 'langganan' = sudah bayar (expires_at = akhir masa langganan)
+    await baseDb.none(`ALTER TABLE trial_registry ADD COLUMN IF NOT EXISTS paket text NOT NULL DEFAULT 'coba'`);
     await baseDb.none(`CREATE UNIQUE INDEX IF NOT EXISTS trial_registry_email_key ON trial_registry (lower(email)) WHERE email IS NOT NULL`);
 }
 
@@ -480,10 +485,13 @@ async function selesaiGoogle(req, res) {
 async function saya(req, res) {
     try {
         const schema = bacaCookie(req);
-        const row = schema ? await baseDb.oneOrNone(`SELECT nama_usaha, expires_at FROM trial_registry WHERE schema_name = $1 AND status = 'active'`, [schema]) : null;
+        const row = schema ? await baseDb.oneOrNone(`SELECT nama_usaha, expires_at, paket, email FROM trial_registry WHERE schema_name = $1 AND status = 'active'`, [schema]) : null;
         if (!row?.expires_at) return res.json({ trial: false });
         const sisaHari = Math.max(0, Math.ceil((row.expires_at.getTime() - Date.now()) / 86400_000));
-        return res.json({ trial: true, namaUsaha: row.nama_usaha, expiresAt: row.expires_at.toISOString(), sisaHari, totalHari: Math.round(TRIAL_MINUTES / 1440) });
+        return res.json({
+            trial: true, namaUsaha: row.nama_usaha, expiresAt: row.expires_at.toISOString(), sisaHari, totalHari: Math.round(TRIAL_MINUTES / 1440),
+            paket: row.paket, admin: ADMIN_EMAILS.includes(String(row.email || '').toLowerCase()),
+        });
     } catch (err) {
         console.error('[trial] saya:', err);
         return res.json({ trial: false });
@@ -561,6 +569,53 @@ async function admin(req, res) {
           FROM trial_registry WHERE email IS NOT NULL ORDER BY claimed_at DESC`));
 }
 
+/** Pemilik Ravage POS = sedang masuk (sesi Better Auth sah) dengan email yang ada di ADMIN_EMAILS. */
+async function pemilik(req) {
+    const schema = bacaCookie(req);
+    if (!schema || !ADMIN_EMAILS.length) return false;
+    const sesi = await tenantFor(schema).auth.api.getSession({ headers: fromNodeHeaders(req.headers) }).catch(() => null);
+    return ADMIN_EMAILS.includes(String(sesi?.user?.email || '').toLowerCase());
+}
+
+/** GET /trial/admin/daftar : semua pendaftar, terbaru di atas. */
+async function adminDaftar(req, res) {
+    try {
+        if (!(await pemilik(req))) return res.status(404).json({ error: 'Not found' });
+        res.json(await baseDb.any(`
+            SELECT schema_name AS id, nama, nama_usaha, no_hp, email, status, paket, via_google, claimed_at AS daftar, expires_at AS habis
+              FROM trial_registry WHERE email IS NOT NULL ORDER BY claimed_at DESC`));
+    } catch (err) {
+        console.error('[trial] admin daftar:', err);
+        res.status(500).json({ error: 'Daftar belum bisa dimuat.' });
+    }
+}
+
+/** POST /trial/admin/ubah { id, aksi: 'perpanjang' | 'langganan' | 'coba', hari? } */
+async function adminUbah(req, res) {
+    try {
+        if (!(await pemilik(req))) return res.status(404).json({ error: 'Not found' });
+        const id = String(req.body?.id ?? '');
+        const aksi = String(req.body?.aksi ?? '');
+        if (!SCHEMA_RE.test(id) || !['perpanjang', 'langganan', 'coba'].includes(aksi)) return res.status(400).json({ error: 'Permintaan tidak dikenali.' });
+        const hari = Math.min(366, Math.max(1, Math.round(Number(req.body?.hari) || (aksi === 'langganan' ? HARI_LANGGANAN : 7))));
+        // Masa aktif dihitung dari yang lebih akhir: sekarang atau sisa masa yang masih ada
+        const row = await baseDb.oneOrNone(`
+            UPDATE trial_registry
+               SET status = 'active',
+                   paket = CASE WHEN $2 = 'perpanjang' THEN paket ELSE $2 END,
+                   expires_at = CASE WHEN $2 = 'coba' THEN expires_at ELSE GREATEST(expires_at, now()) + make_interval(days => $3::int) END
+             WHERE schema_name = $1 AND email IS NOT NULL AND status IN ('active', 'expired') AND expires_at IS NOT NULL
+         RETURNING schema_name AS id, status, paket, expires_at AS habis`, [id, aksi, hari]);
+        if (!row) return res.status(404).json({ error: 'Toko tidak ditemukan (mungkin datanya sudah dihapus).' });
+        cacheAktif.delete(id);
+        console.log(`[trial] admin: ${id} ${aksi} ${hari} hari`);
+        res.json(row);
+    } catch (err) {
+        console.error('[trial] admin ubah:', err);
+        res.status(500).json({ error: 'Perubahan belum tersimpan.' });
+    }
+}
+
 export function setupTrial(app) {
     // Di belakang proxy Coolify: IP asli pengunjung (pembatasan) & deteksi https (cookie Secure)
     app.set('trust proxy', true);
@@ -570,6 +625,8 @@ export function setupTrial(app) {
     app.get('/trial/google/callback', selesaiGoogle);
     app.get('/trial/saya', saya);
     app.get('/trial/admin', admin);
+    app.get('/trial/admin/daftar', adminDaftar);
+    app.post('/trial/admin/ubah', json, adminUbah);
     app.post('/trial/start', json, mulai);
     app.post('/trial/login', json, loginLanding);
     app.get('/trial/masuk', serahTerima);

@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, watchEffect, onMounted, onUnmounted } from "vue";
 import { useRouter } from "vue-router";
-import { History, LogOut } from "@lucide/vue";
+import { History, LogOut, Users } from "@lucide/vue";
 import { authClient } from "@/lib/auth-client";
 import { api } from "@/lib/api";
 import { OUTLET_NAME, setOutletName } from "@/lib/format";
@@ -82,6 +82,18 @@ const sisaWaktu = computed(() => {
   const dua = (n) => String(n).padStart(2, "0");
   const jam = `${dua(Math.floor((t % 86400) / 3600))}:${dua(Math.floor((t % 3600) / 60))}:${dua(t % 60)}`;
   return `sisa ${hari > 0 ? `${hari} hari ` : ""}${jam}`;
+});
+
+// Langganan: tombol membuka WhatsApp Ravage Works dengan pesan yang sudah terisi
+const berlangganan = computed(() => trial.value?.paket === "langganan");
+const aktifSampai = computed(() =>
+  trial.value?.expiresAt
+    ? new Date(trial.value.expiresAt).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })
+    : "",
+);
+const linkLangganan = computed(() => {
+  const pesan = `Halo Ravage Works, saya ingin berlangganan Ravage POS untuk ${trial.value?.namaUsaha ?? "usaha saya"} (${props.user.email ?? ""}).`;
+  return `https://wa.me/6287787066513?text=${encodeURIComponent(pesan)}`;
 });
 
 const initials = computed(() =>
@@ -174,9 +186,22 @@ async function confirmLogout() {
       </nav>
 
       <div class="flex shrink-0 items-center gap-4">
-        <span v-if="trial" class="hidden text-[14px] text-muted-foreground tabular-nums lg:inline" role="timer">
-          Uji coba · {{ sisaWaktu }}
+        <span v-if="berlangganan" class="hidden text-[14px] text-muted-foreground lg:inline">
+          Langganan aktif · s.d. {{ aktifSampai }}
         </span>
+        <template v-else-if="trial">
+          <span class="hidden text-[14px] text-muted-foreground tabular-nums lg:inline" role="timer">
+            Uji coba · {{ sisaWaktu }}
+          </span>
+          <a
+            :href="linkLangganan"
+            target="_blank"
+            rel="noopener"
+            class="flex h-10 items-center rounded-full bg-primary px-4 text-[14px] font-semibold text-primary-foreground outline-none hover:opacity-90 focus-visible:ring-3 focus-visible:ring-ring/40"
+          >
+            Langganan
+          </a>
+        </template>
         <span v-else-if="trialDicek" class="hidden text-[15px] font-medium lg:inline">{{ outletName }}</span>
         <DropdownMenu>
           <DropdownMenuTrigger
@@ -193,6 +218,9 @@ async function confirmLogout() {
             <DropdownMenuSeparator />
             <DropdownMenuItem @select="router.push('/pengaturan')">
               <History /> Riwayat shift
+            </DropdownMenuItem>
+            <DropdownMenuItem v-if="trial?.admin" @select="router.push('/admin')">
+              <Users /> Pelanggan Ravage POS
             </DropdownMenuItem>
             <DropdownMenuItem @select="logout">
               <LogOut /> Akhiri shift & keluar
