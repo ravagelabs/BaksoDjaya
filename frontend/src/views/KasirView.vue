@@ -246,7 +246,7 @@ function goPay() {
           <Button variant="secondary" size="sm" @click="catalog.load(true)">Coba lagi</Button>
         </div>
         <p v-else-if="!visibleProducts.length" class="text-[15px] text-muted-foreground">Menu tidak ditemukan.</p>
-        <div v-else class="grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] gap-x-5 gap-y-7">
+        <div v-else data-tour="menu" class="grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] gap-x-5 gap-y-7">
           <ProductCard
             v-for="p in visibleProducts"
             :key="p.id"
@@ -283,7 +283,7 @@ function goPay() {
           </div>
         </div>
 
-        <div class="mt-3 grid grid-cols-2 gap-1 rounded-xl bg-muted p-1" role="radiogroup" aria-label="Tipe pesanan">
+        <div data-tour="tipe" class="mt-3 grid grid-cols-2 gap-1 rounded-xl bg-muted p-1" role="radiogroup" aria-label="Tipe pesanan">
           <button
             v-for="t in KASIR_ORDER_TYPES"
             :key="t.value"
@@ -397,7 +397,7 @@ function goPay() {
         </dl>
 
         <!-- Kiri: aksi sekunder, kanan: aksi utama (satu baris supaya daftar pesanan lebih panjang) -->
-        <div class="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-2.5">
+        <div data-tour="aksi" class="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-2.5">
           <Button
             v-if="inKitchen"
             variant="secondary"

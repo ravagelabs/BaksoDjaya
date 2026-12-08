@@ -123,6 +123,14 @@ async function siapkanRegistry() {
     await baseDb.none(`ALTER TABLE trial_registry ADD COLUMN IF NOT EXISTS paket text NOT NULL DEFAULT 'coba'`);
     // Produk lain yang diminati pendaftar saat pertama masuk (dipisah koma), untuk ditindaklanjuti pemilik
     await baseDb.none(`ALTER TABLE trial_registry ADD COLUMN IF NOT EXISTS minat text`);
+    // Versi tur fitur terakhir yang sudah dilihat tiap pengguna (pemilik maupun karyawan)
+    await baseDb.none(`
+        CREATE TABLE IF NOT EXISTS tur_dilihat (
+            schema_name TEXT NOT NULL,
+            user_id     TEXT NOT NULL,
+            versi       INT NOT NULL,
+            PRIMARY KEY (schema_name, user_id)
+        )`);
     await baseDb.none(`CREATE UNIQUE INDEX IF NOT EXISTS trial_registry_email_key ON trial_registry (lower(email)) WHERE email IS NOT NULL`);
 }
 
@@ -249,6 +257,7 @@ async function bersihkan() {
         for (const { schema_name } of hapus) {
             if (!SCHEMA_RE.test(schema_name)) continue;
             await hapusSchema(schema_name).catch((err) => console.error(`[trial] gagal menghapus ${schema_name}:`, err));
+            await baseDb.none('DELETE FROM tur_dilihat WHERE schema_name = $1', [schema_name]).catch(() => {});
             console.log(`[trial] ${schema_name} dihapus`);
         }
         for (const [schema, t] of tenants) if (Date.now() - t.lastUsed > 5 * 60_000) await tutupTenant(schema);
@@ -594,6 +603,43 @@ async function simpanUsaha(req, res) {
     }
 }
 
+/** Pengguna yang sedang masuk di toko ini (dari sesi Better Auth), atau null. */
+async function penggunaSesi(req) {
+    const schema = bacaCookie(req);
+    if (!schema) return null;
+    const sesi = await tenantFor(schema).auth.api.getSession({ headers: fromNodeHeaders(req.headers) }).catch(() => null);
+    return sesi?.user?.id ? { schema, id: String(sesi.user.id) } : null;
+}
+
+/** GET /trial/tur : versi tur fitur terakhir yang sudah dilihat pengguna ini (0 = belum pernah). */
+async function bacaTur(req, res) {
+    try {
+        const u = await penggunaSesi(req);
+        if (!u) return res.status(401).json({ error: 'Silakan masuk dulu.' });
+        const row = await baseDb.oneOrNone('SELECT versi FROM tur_dilihat WHERE schema_name = $1 AND user_id = $2', [u.schema, u.id]);
+        res.json({ versi: row?.versi ?? 0 });
+    } catch (err) {
+        console.error('[trial] baca tur:', err);
+        res.status(500).json({ error: 'Belum bisa dimuat.' });
+    }
+}
+
+/** POST /trial/tur { versi } : tandai tur sudah dilihat sampai versi ini. */
+async function simpanTur(req, res) {
+    try {
+        const u = await penggunaSesi(req);
+        if (!u) return res.status(401).json({ error: 'Silakan masuk dulu.' });
+        const versi = Math.max(0, Math.min(1000, Math.round(Number(req.body?.versi) || 0)));
+        await baseDb.none(`
+            INSERT INTO tur_dilihat (schema_name, user_id, versi) VALUES ($1, $2, $3)
+            ON CONFLICT (schema_name, user_id) DO UPDATE SET versi = EXCLUDED.versi`, [u.schema, u.id, versi]);
+        res.json({ versi });
+    } catch (err) {
+        console.error('[trial] simpan tur:', err);
+        res.status(500).json({ error: 'Belum tersimpan.' });
+    }
+}
+
 /** Pemilik Ravage POS = sedang masuk (sesi Better Auth sah) dengan email yang ada di ADMIN_EMAILS. */
 async function pemilik(req) {
     const schema = bacaCookie(req);
@@ -651,6 +697,8 @@ export function setupTrial(app) {
     app.get('/trial/saya', saya);
     app.get('/trial/admin', admin);
     app.post('/trial/usaha', json, simpanUsaha);
+    app.get('/trial/tur', bacaTur);
+    app.post('/trial/tur', json, simpanTur);
     app.get('/trial/admin/daftar', adminDaftar);
     app.post('/trial/admin/ubah', json, adminUbah);
     app.post('/trial/start', json, mulai);

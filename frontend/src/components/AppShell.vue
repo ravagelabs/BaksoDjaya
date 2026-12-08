@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, watchEffect, onMounted, onUnmounted } from "vue";
 import { useRouter } from "vue-router";
-import { History, LogOut, Users } from "@lucide/vue";
+import { History, LogOut, Users, Compass } from "@lucide/vue";
 import { authClient } from "@/lib/auth-client";
 import { api } from "@/lib/api";
 import { OUTLET_NAME, setOutletName } from "@/lib/format";
@@ -11,6 +11,7 @@ import BrandLogo from "@/components/BrandLogo.vue";
 import ShiftPopup from "@/components/ShiftPopup.vue";
 import ToastHost from "@/components/ToastHost.vue";
 import Sambutan from "@/components/Sambutan.vue";
+import TurFitur from "@/components/TurFitur.vue";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -48,8 +49,9 @@ const NAV = [
 // ---- Mode coba gratis: nama usaha pendaftar + pengingat sisa hari (di POS live /trial/saya tidak ada) ----
 const outletName = ref(OUTLET_NAME);
 const trial = ref(null); // { namaUsaha, sisaHari, totalHari }
-const trialDicek = ref(false);
-const sambutan = ref(false); // layar sambutan untuk toko yang baru dibuat // jangan tampilkan nama default sebelum /trial/saya selesai
+const trialDicek = ref(false); // jangan tampilkan nama default sebelum /trial/saya selesai
+const sambutan = ref(false); // layar sambutan untuk toko yang baru dibuat
+const tur = ref(null); // komponen tur fitur (untuk "Ulangi tur")
 onMounted(async () => {
   try {
     const info = await api("/trial/saya");
@@ -184,6 +186,7 @@ async function confirmLogout() {
         >
           <a
             :href="href"
+            :data-tour="`nav-${item.to.slice(1)}`"
             class="relative flex items-center px-4 text-[16px] transition-colors outline-none focus-visible:bg-muted"
             :class="isActive ? 'font-semibold text-primary' : 'text-foreground/75 hover:text-foreground'"
             :aria-current="isActive ? 'page' : undefined"
@@ -204,6 +207,7 @@ async function confirmLogout() {
             Uji coba · {{ sisaWaktu }}
           </span>
           <a
+            data-tour="langganan"
             :href="linkLangganan"
             target="_blank"
             rel="noopener"
@@ -228,6 +232,9 @@ async function confirmLogout() {
             <DropdownMenuSeparator />
             <DropdownMenuItem @select="router.push('/pengaturan')">
               <History /> Riwayat shift
+            </DropdownMenuItem>
+            <DropdownMenuItem @select="router.push('/kasir').then(() => tur?.ulangi())">
+              <Compass /> Ulangi tur aplikasi
             </DropdownMenuItem>
             <DropdownMenuItem v-if="trial?.admin" @select="router.push('/admin')">
               <Users /> Pelanggan Ravage POS
@@ -256,6 +263,8 @@ async function confirmLogout() {
     />
 
     <Sambutan v-if="sambutan && trial" :nama-usaha="trial.namaUsaha" :total-hari="trial.totalHari" @selesai="sambutanSelesai" />
+
+    <TurFitur ref="tur" :user-id="user.id" :ditahan="sambutan || showShift" />
 
     <ToastHost />
   </div>
