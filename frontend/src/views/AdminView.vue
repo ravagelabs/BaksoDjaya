@@ -80,6 +80,7 @@ const wa = (hp) => `https://wa.me/${String(hp).replace(/\D/g, "").replace(/^0/, 
               <td class="px-4 py-3">
                 <p class="font-medium">{{ r.nama_usaha }}</p>
                 <p class="text-muted-foreground">{{ r.nama }}</p>
+                <p v-if="r.minat" class="mt-1 text-[13px] text-primary">Minat juga: {{ r.minat.replaceAll(",", ", ") }}</p>
               </td>
               <td class="px-4 py-3">
                 <p>{{ r.email }}</p>

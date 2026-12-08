@@ -121,6 +121,8 @@ async function siapkanRegistry() {
     await baseDb.none(`ALTER TABLE trial_registry ADD COLUMN IF NOT EXISTS via_google boolean NOT NULL DEFAULT false`);
     // 'coba' = masa coba gratis, 'langganan' = sudah bayar (expires_at = akhir masa langganan)
     await baseDb.none(`ALTER TABLE trial_registry ADD COLUMN IF NOT EXISTS paket text NOT NULL DEFAULT 'coba'`);
+    // Produk lain yang diminati pendaftar saat pertama masuk (dipisah koma), untuk ditindaklanjuti pemilik
+    await baseDb.none(`ALTER TABLE trial_registry ADD COLUMN IF NOT EXISTS minat text`);
     await baseDb.none(`CREATE UNIQUE INDEX IF NOT EXISTS trial_registry_email_key ON trial_registry (lower(email)) WHERE email IS NOT NULL`);
 }
 
@@ -569,6 +571,29 @@ async function admin(req, res) {
           FROM trial_registry WHERE email IS NOT NULL ORDER BY claimed_at DESC`));
 }
 
+const MINAT = ['bengkel', 'retail-hobi', 'workspace'];
+/** POST /trial/usaha { namaUsaha, minat?: string[] } : diisi pemilik toko di layar sambutan pertama. */
+async function simpanUsaha(req, res) {
+    try {
+        const schema = bacaCookie(req);
+        const sesi = schema ? await tenantFor(schema).auth.api.getSession({ headers: fromNodeHeaders(req.headers) }).catch(() => null) : null;
+        const email = String(sesi?.user?.email || '').toLowerCase();
+        if (!email) return res.status(401).json({ error: 'Silakan masuk dulu.' });
+        const nama = String(req.body?.namaUsaha ?? '').trim();
+        if (nama.length < 2 || nama.length > 100) return res.status(400).json({ error: 'Isi nama usaha Anda.' });
+        const minat = (Array.isArray(req.body?.minat) ? req.body.minat : []).filter((m) => MINAT.includes(m)).join(',') || null;
+        // Hanya pendaftar (bukan karyawan) yang boleh mengganti nama usahanya
+        const row = await baseDb.oneOrNone(
+            `UPDATE trial_registry SET nama_usaha = $2, minat = $3 WHERE schema_name = $1 AND lower(email) = $4 RETURNING nama_usaha`,
+            [schema, nama, minat, email]);
+        if (!row) return res.status(403).json({ error: 'Hanya pemilik toko yang bisa mengubah nama usaha.' });
+        res.json({ namaUsaha: row.nama_usaha });
+    } catch (err) {
+        console.error('[trial] simpan usaha:', err);
+        res.status(500).json({ error: 'Belum tersimpan. Silakan coba lagi.' });
+    }
+}
+
 /** Pemilik Ravage POS = sedang masuk (sesi Better Auth sah) dengan email yang ada di ADMIN_EMAILS. */
 async function pemilik(req) {
     const schema = bacaCookie(req);
@@ -582,7 +607,7 @@ async function adminDaftar(req, res) {
     try {
         if (!(await pemilik(req))) return res.status(404).json({ error: 'Not found' });
         res.json(await baseDb.any(`
-            SELECT schema_name AS id, nama, nama_usaha, no_hp, email, status, paket, via_google, claimed_at AS daftar, expires_at AS habis
+            SELECT schema_name AS id, nama, nama_usaha, no_hp, email, status, paket, minat, via_google, claimed_at AS daftar, expires_at AS habis
               FROM trial_registry WHERE email IS NOT NULL ORDER BY claimed_at DESC`));
     } catch (err) {
         console.error('[trial] admin daftar:', err);
@@ -625,6 +650,7 @@ export function setupTrial(app) {
     app.get('/trial/google/callback', selesaiGoogle);
     app.get('/trial/saya', saya);
     app.get('/trial/admin', admin);
+    app.post('/trial/usaha', json, simpanUsaha);
     app.get('/trial/admin/daftar', adminDaftar);
     app.post('/trial/admin/ubah', json, adminUbah);
     app.post('/trial/start', json, mulai);

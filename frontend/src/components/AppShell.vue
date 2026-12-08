@@ -10,6 +10,7 @@ import { useOrderStore } from "@/stores/order";
 import BrandLogo from "@/components/BrandLogo.vue";
 import ShiftPopup from "@/components/ShiftPopup.vue";
 import ToastHost from "@/components/ToastHost.vue";
+import Sambutan from "@/components/Sambutan.vue";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -47,7 +48,8 @@ const NAV = [
 // ---- Mode coba gratis: nama usaha pendaftar + pengingat sisa hari (di POS live /trial/saya tidak ada) ----
 const outletName = ref(OUTLET_NAME);
 const trial = ref(null); // { namaUsaha, sisaHari, totalHari }
-const trialDicek = ref(false); // jangan tampilkan nama default sebelum /trial/saya selesai
+const trialDicek = ref(false);
+const sambutan = ref(false); // layar sambutan untuk toko yang baru dibuat // jangan tampilkan nama default sebelum /trial/saya selesai
 onMounted(async () => {
   try {
     const info = await api("/trial/saya");
@@ -55,16 +57,24 @@ onMounted(async () => {
     setOutletName(info.namaUsaha);
     outletName.value = OUTLET_NAME;
     trial.value = info;
-    if (new URLSearchParams(window.location.search).has("baru")) {
-      ui.toast(`Toko Anda siap. Gratis ${info.totalHari} hari, mulai hari ini.`);
-      router.replace({ query: {} });
-    }
+    if (new URLSearchParams(window.location.search).has("baru")) sambutan.value = true;
   } catch {
     // bukan mode coba gratis
   } finally {
     trialDicek.value = true;
   }
 });
+
+function sambutanSelesai(namaUsaha) {
+  sambutan.value = false;
+  if (namaUsaha) {
+    setOutletName(namaUsaha);
+    outletName.value = OUTLET_NAME;
+    trial.value = { ...trial.value, namaUsaha };
+  }
+  ui.toast(`Toko Anda siap. Gratis ${trial.value.totalHari} hari, mulai hari ini.`);
+  router.replace({ query: {} });
+}
 
 // Hitung mundur masa coba: "6 hari 23:59:12", diperbarui tiap detik
 const sekarang = ref(Date.now());
@@ -244,6 +254,8 @@ async function confirmLogout() {
       :unsaved-items="order.dirty ? order.lines.length : 0"
       @confirm-logout="confirmLogout"
     />
+
+    <Sambutan v-if="sambutan && trial" :nama-usaha="trial.namaUsaha" :total-hari="trial.totalHari" @selesai="sambutanSelesai" />
 
     <ToastHost />
   </div>
