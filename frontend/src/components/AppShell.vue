@@ -171,11 +171,10 @@ async function confirmLogout() {
 
 <template>
   <div class="flex h-dvh flex-col overflow-hidden bg-card pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] print:h-auto print:overflow-visible">
-    <header class="flex shrink-0 flex-wrap items-center gap-x-6 border-b bg-card px-4 pt-[env(safe-area-inset-top)] text-foreground md:h-16 md:flex-nowrap md:px-6 md:pt-0 print:hidden">
+    <header class="flex shrink-0 flex-wrap items-center gap-x-4 border-b md:gap-x-6 bg-card px-4 pt-[env(safe-area-inset-top)] text-foreground md:h-16 md:flex-nowrap md:px-6 md:pt-0 print:hidden">
       <RouterLink to="/kasir" class="flex shrink-0 items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/40">
         <BrandLogo variant="light" class="!h-8" />
       </RouterLink>
-      <span class="flex-1 md:hidden" aria-hidden="true" />
 
       <nav
         class="order-last -mx-4 flex h-12 w-[calc(100%+2rem)] items-stretch gap-1 overflow-x-auto px-2 [scrollbar-width:none] md:order-none md:mx-0 md:h-auto md:w-auto md:flex-1 md:justify-center md:gap-2 md:self-stretch md:px-0"
@@ -202,7 +201,7 @@ async function confirmLogout() {
         </RouterLink>
       </nav>
 
-      <div class="flex h-14 shrink-0 items-center gap-3 md:h-auto md:gap-4">
+      <div class="ml-auto flex h-14 shrink-0 items-center gap-3 md:ml-0 md:h-auto md:gap-4">
         <span v-if="berlangganan" class="hidden text-[14px] text-muted-foreground lg:inline">
           Langganan aktif · s.d. {{ aktifSampai }}
         </span>
