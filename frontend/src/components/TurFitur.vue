@@ -10,6 +10,7 @@ import { api } from "@/lib/api";
 // Langkah yang targetnya tidak ada di layar (mis. tombol Langganan untuk toko berbayar) dilewati.
 const LANGKAH = [
   { versi: 1, target: '[data-tour="menu"] > :first-child', judul: "Pilih menu", isi: "Ketuk menu untuk menambahkannya ke pesanan. Pilihan seperti tingkat pedas muncul otomatis." },
+  { versi: 1, target: '[data-tour="ringkasan"]', judul: "Lihat pesanan", isi: "Ketuk bar ini untuk membuka pesanan: pilih meja, kirim ke dapur, lalu bayar." },
   { versi: 1, target: '[data-tour="tipe"]', judul: "Makan di tempat atau dibawa", isi: "Untuk makan di tempat, pilih mejanya supaya pesanan bisa dikirim ke dapur." },
   { versi: 1, target: '[data-tour="aksi"]', judul: "Kirim ke dapur, lalu bayar", isi: "Tombol ini berubah sesuai langkahnya: pilih meja, kirim ke dapur, lalu bayar." },
   { versi: 1, target: '[data-tour="nav-meja"]', judul: "Meja dan QR pesan", isi: "Atur meja dan cetak QR. Pelanggan bisa scan lalu memesan sendiri dari HP-nya." },
@@ -69,7 +70,8 @@ async function tandaiSelesai() {
 const terlihat = (el) => {
   if (!el) return false;
   const r = el.getBoundingClientRect();
-  return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden";
+  // Di bawah layar dan tidak bisa digulir ke sana (mis. panel pesanan tertutup di HP): anggap tidak tampil
+  return r.width > 0 && r.height > 0 && r.top < window.innerHeight && getComputedStyle(el).visibility !== "hidden";
 };
 const adaDialog = () => document.querySelector('[role="dialog"]:not([data-tur]), [aria-modal="true"]:not([data-tur])');
 

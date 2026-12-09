@@ -119,6 +119,9 @@ function selectCustomer(c) {
   showCustomer.value = false;
 }
 
+// HP: panel pesanan jadi lembar dari bawah, dibuka lewat bar ringkasan
+const lembarTerbuka = ref(false);
+
 // ---- Aksi ----
 const title = computed(() => (order.billId ? `Pesanan ${orderNo(order.billId)}` : "Pesanan baru"));
 const inKitchen = computed(() => Boolean(order.kitchenStatus));
@@ -196,9 +199,9 @@ function goPay() {
 </script>
 
 <template>
-  <div class="flex h-full">
+  <div class="relative flex h-full">
     <!-- Kiri: menu -->
-    <section class="flex min-w-0 flex-1 flex-col">
+    <section class="flex min-w-0 flex-1 flex-col pb-20 md:pb-0">
       <div class="px-6 pt-6">
         <div class="flex min-w-0 items-center gap-4">
           <h1 class="text-[34px] font-extrabold leading-none tracking-tight">Menu</h1>
@@ -259,7 +262,31 @@ function goPay() {
     </section>
 
     <!-- Kanan: pesanan -->
-    <aside class="flex w-[360px] shrink-0 flex-col border-l xl:w-[400px]">
+    <!-- HP: bar ringkasan pesanan di bawah layar -->
+    <button
+      v-if="!lembarTerbuka"
+      data-tour="ringkasan"
+      type="button"
+      class="absolute inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-20 flex h-14 items-center justify-between gap-3 rounded-2xl bg-primary px-5 text-primary-foreground shadow-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/40 md:hidden"
+      @click="lembarTerbuka = true"
+    >
+      <span class="text-[15px] font-semibold">{{ order.isEmpty ? title : `${number(order.itemCount)} item · ${title}` }}</span>
+      <span class="flex items-center gap-2 text-[16px] font-bold tabular-nums">{{ formatRp(order.total) }} <ChevronDown class="size-5 rotate-180" /></span>
+    </button>
+    <div v-if="lembarTerbuka" class="absolute inset-0 z-30 bg-black/40 md:hidden" aria-hidden="true" @click="lembarTerbuka = false" />
+
+    <aside
+      class="flex flex-col bg-card max-md:absolute max-md:inset-x-0 max-md:bottom-0 max-md:z-40 max-md:max-h-[88%] max-md:rounded-t-3xl max-md:pb-[env(safe-area-inset-bottom)] max-md:shadow-2xl max-md:transition-transform max-md:duration-300 md:w-[360px] md:shrink-0 md:border-l xl:w-[400px]"
+      :class="lembarTerbuka ? '' : 'max-md:translate-y-[105%]'"
+    >
+      <button
+        type="button"
+        class="mx-auto mt-2 flex h-6 w-16 items-center justify-center md:hidden"
+        aria-label="Tutup pesanan"
+        @click="lembarTerbuka = false"
+      >
+        <span class="h-1.5 w-10 rounded-full bg-muted-foreground/30" />
+      </button>
       <div class="px-6 pt-5">
         <div class="flex items-start justify-between gap-3">
           <h2 class="text-[30px] font-extrabold leading-tight tracking-tight">{{ title }}</h2>

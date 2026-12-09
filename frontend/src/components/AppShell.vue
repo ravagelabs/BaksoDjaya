@@ -171,12 +171,16 @@ async function confirmLogout() {
 
 <template>
   <div class="flex h-dvh flex-col overflow-hidden bg-card pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] print:h-auto print:overflow-visible">
-    <header class="flex h-16 shrink-0 items-center gap-6 border-b bg-card px-6 text-foreground print:hidden">
+    <header class="flex shrink-0 flex-wrap items-center gap-x-6 border-b bg-card px-4 pt-[env(safe-area-inset-top)] text-foreground md:h-16 md:flex-nowrap md:px-6 md:pt-0 print:hidden">
       <RouterLink to="/kasir" class="flex shrink-0 items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/40">
         <BrandLogo variant="light" class="!h-8" />
       </RouterLink>
+      <span class="flex-1 md:hidden" aria-hidden="true" />
 
-      <nav class="flex flex-1 items-stretch justify-center gap-2 self-stretch overflow-x-auto" aria-label="Menu utama">
+      <nav
+        class="order-last -mx-4 flex h-12 w-[calc(100%+2rem)] items-stretch gap-1 overflow-x-auto px-2 [scrollbar-width:none] md:order-none md:mx-0 md:h-auto md:w-auto md:flex-1 md:justify-center md:gap-2 md:self-stretch md:px-0"
+        aria-label="Menu utama"
+      >
         <RouterLink
           v-for="item in NAV"
           :key="item.to"
@@ -187,18 +191,18 @@ async function confirmLogout() {
           <a
             :href="href"
             :data-tour="`nav-${item.to.slice(1)}`"
-            class="relative flex items-center px-4 text-[16px] transition-colors outline-none focus-visible:bg-muted"
+            class="relative flex shrink-0 items-center px-3 text-[15px] transition-colors md:px-4 md:text-[16px] outline-none focus-visible:bg-muted"
             :class="isActive ? 'font-semibold text-primary' : 'text-foreground/75 hover:text-foreground'"
             :aria-current="isActive ? 'page' : undefined"
             @click="navigate"
           >
             {{ item.label }}
-            <span v-if="isActive" class="absolute inset-x-3 bottom-2.5 h-[3px] rounded-full bg-primary" />
+            <span v-if="isActive" class="absolute inset-x-3 bottom-1.5 h-[3px] rounded-full bg-primary md:bottom-2.5" />
           </a>
         </RouterLink>
       </nav>
 
-      <div class="flex shrink-0 items-center gap-4">
+      <div class="flex h-14 shrink-0 items-center gap-3 md:h-auto md:gap-4">
         <span v-if="berlangganan" class="hidden text-[14px] text-muted-foreground lg:inline">
           Langganan aktif · s.d. {{ aktifSampai }}
         </span>
