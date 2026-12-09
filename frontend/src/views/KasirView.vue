@@ -276,8 +276,8 @@ function goPay() {
     <div v-if="lembarTerbuka" class="absolute inset-0 z-30 bg-black/40 md:hidden" aria-hidden="true" @click="lembarTerbuka = false" />
 
     <aside
-      class="flex flex-col bg-card max-md:absolute max-md:inset-x-0 max-md:bottom-0 max-md:z-40 max-md:max-h-[88%] max-md:rounded-t-3xl max-md:pb-[env(safe-area-inset-bottom)] max-md:shadow-2xl max-md:transition-transform max-md:duration-300 md:w-[360px] md:shrink-0 md:border-l xl:w-[400px]"
-      :class="lembarTerbuka ? '' : 'max-md:translate-y-[105%]'"
+      class="flex flex-col bg-card max-md:absolute max-md:inset-x-0 max-md:bottom-0 max-md:z-40 max-md:max-h-[88%] max-md:rounded-t-3xl max-md:pb-[env(safe-area-inset-bottom)] max-md:shadow-2xl max-md:transition-[translate,visibility] max-md:duration-300 md:w-[360px] md:shrink-0 md:border-l xl:w-[400px]"
+      :class="lembarTerbuka ? '' : 'max-md:invisible max-md:translate-y-[130%]'"
     >
       <button
         type="button"
