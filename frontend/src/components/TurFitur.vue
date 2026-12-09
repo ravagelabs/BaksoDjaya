@@ -157,13 +157,23 @@ function tutup() {
   aktif.value = false;
   void tandaiSelesai();
 }
+// Keyboard tetap jalan walau fokus berpindah ke lapisan gelap: Esc menutup, Enter/panah kanan lanjut
 function tombol(e) {
-  if (e.key === "Escape") tutup();
+  if (!aktif.value) return;
+  if (e.key === "Escape") {
+    e.preventDefault();
+    tutup();
+  } else if (e.key === "ArrowRight" || (e.key === "Enter" && !e.target.closest?.("[data-tur] button"))) {
+    e.preventDefault();
+    lanjut();
+  }
 }
+watch(aktif, (ya) => (ya ? window.addEventListener("keydown", tombol) : window.removeEventListener("keydown", tombol)));
+onUnmounted(() => window.removeEventListener("keydown", tombol));
 </script>
 
 <template>
-  <div v-if="aktif && langkah && kotak" data-tur data-onboard-ui class="fixed inset-0 z-[60] print:hidden" role="dialog" aria-modal="true" :aria-label="`Tur aplikasi, langkah ${indeks + 1} dari ${antrean.length}`" @keydown="tombol">
+  <div v-if="aktif && langkah && kotak" data-tur data-onboard-ui class="fixed inset-0 z-[60] print:hidden" role="dialog" aria-modal="true" :aria-label="`Tur aplikasi, langkah ${indeks + 1} dari ${antrean.length}`">
     <!-- Lapisan penahan klik + sorotan: kotak transparan dengan bayangan besar meredupkan sisanya -->
     <div class="absolute inset-0" />
     <div
