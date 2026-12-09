@@ -270,7 +270,7 @@ function goPay() {
       class="absolute inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-20 flex h-14 items-center justify-between gap-3 rounded-2xl bg-primary px-5 text-primary-foreground shadow-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/40 md:hidden"
       @click="lembarTerbuka = true"
     >
-      <span class="text-[15px] font-semibold">{{ order.isEmpty ? title : `${number(order.itemCount)} item · ${title}` }}</span>
+      <span class="text-[15px] font-semibold">{{ order.isEmpty ? title : `${number.format(order.itemCount)} item · ${title}` }}</span>
       <span class="flex items-center gap-2 text-[16px] font-bold tabular-nums">{{ formatRp(order.total) }} <ChevronDown class="size-5 rotate-180" /></span>
     </button>
     <div v-if="lembarTerbuka" class="absolute inset-0 z-30 bg-black/40 md:hidden" aria-hidden="true" @click="lembarTerbuka = false" />
