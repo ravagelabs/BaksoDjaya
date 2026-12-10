@@ -123,6 +123,11 @@ async function siapkanRegistry() {
     await baseDb.none(`ALTER TABLE trial_registry ADD COLUMN IF NOT EXISTS paket text NOT NULL DEFAULT 'coba'`);
     // Produk lain yang diminati pendaftar saat pertama masuk (dipisah koma), untuk ditindaklanjuti pemilik
     await baseDb.none(`ALTER TABLE trial_registry ADD COLUMN IF NOT EXISTS minat text`);
+    // Layar sambutan: NULL = pemilik belum melewatinya. Disimpan di server karena penanda di URL
+    // (?baru=1) hilang kalau halaman dimuat ulang atau login Google kembali lewat tab lain.
+    await baseDb.none(`ALTER TABLE trial_registry ADD COLUMN IF NOT EXISTS sambutan_at timestamptz`);
+    await baseDb.none(`UPDATE trial_registry SET sambutan_at = COALESCE(claimed_at, created_at)
+                        WHERE sambutan_at IS NULL AND email IS NOT NULL AND COALESCE(claimed_at, created_at) < '2026-12-10T15:00:00Z'`);
     // Versi tur fitur terakhir yang sudah dilihat tiap pengguna (pemilik maupun karyawan)
     await baseDb.none(`
         CREATE TABLE IF NOT EXISTS tur_dilihat (
@@ -222,7 +227,7 @@ async function klaim(ip, d) {
     return baseDb.oneOrNone(`
         UPDATE trial_registry
            SET status = 'active', claimed_at = now(), expires_at = now() + make_interval(mins => $1::int), ip = $2,
-               email = $3, nama = $4, nama_usaha = $5, no_hp = $6, via_google = $7
+               email = $3, nama = $4, nama_usaha = $5, no_hp = $6, via_google = $7, sambutan_at = NULL
          WHERE schema_name = (SELECT schema_name FROM trial_registry WHERE status = 'ready'
                                ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED)
         RETURNING schema_name, expires_at`, [TRIAL_MINUTES, ip, d.email, d.nama, d.namaUsaha, d.noHp || null, Boolean(d.viaGoogle)]);
@@ -496,12 +501,18 @@ async function selesaiGoogle(req, res) {
 async function saya(req, res) {
     try {
         const schema = bacaCookie(req);
-        const row = schema ? await baseDb.oneOrNone(`SELECT nama_usaha, expires_at, paket, email FROM trial_registry WHERE schema_name = $1 AND status = 'active'`, [schema]) : null;
+        const row = schema ? await baseDb.oneOrNone(`SELECT nama_usaha, expires_at, paket, email, sambutan_at FROM trial_registry WHERE schema_name = $1 AND status = 'active'`, [schema]) : null;
         if (!row?.expires_at) return res.json({ trial: false });
         const sisaHari = Math.max(0, Math.ceil((row.expires_at.getTime() - Date.now()) / 86400_000));
+        // Sambutan hanya untuk pemilik toko, bukan karyawannya
+        let perluSambutan = false;
+        if (!row.sambutan_at && row.email) {
+            const sesi = await tenantFor(schema).auth.api.getSession({ headers: fromNodeHeaders(req.headers) }).catch(() => null);
+            perluSambutan = String(sesi?.user?.email || '').toLowerCase() === String(row.email).toLowerCase();
+        }
         return res.json({
             trial: true, namaUsaha: row.nama_usaha, expiresAt: row.expires_at.toISOString(), sisaHari, totalHari: Math.round(TRIAL_MINUTES / 1440),
-            paket: row.paket, admin: ADMIN_EMAILS.includes(String(row.email || '').toLowerCase()),
+            paket: row.paket, admin: ADMIN_EMAILS.includes(String(row.email || '').toLowerCase()), perluSambutan,
         });
     } catch (err) {
         console.error('[trial] saya:', err);
@@ -593,7 +604,7 @@ async function simpanUsaha(req, res) {
         const minat = (Array.isArray(req.body?.minat) ? req.body.minat : []).filter((m) => MINAT.includes(m)).join(',') || null;
         // Hanya pendaftar (bukan karyawan) yang boleh mengganti nama usahanya
         const row = await baseDb.oneOrNone(
-            `UPDATE trial_registry SET nama_usaha = $2, minat = $3 WHERE schema_name = $1 AND lower(email) = $4 RETURNING nama_usaha`,
+            `UPDATE trial_registry SET nama_usaha = $2, minat = $3, sambutan_at = now() WHERE schema_name = $1 AND lower(email) = $4 RETURNING nama_usaha`,
             [schema, nama, minat, email]);
         if (!row) return res.status(403).json({ error: 'Hanya pemilik toko yang bisa mengubah nama usaha.' });
         res.json({ namaUsaha: row.nama_usaha });
