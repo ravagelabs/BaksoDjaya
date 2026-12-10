@@ -59,7 +59,8 @@ onMounted(async () => {
     setOutletName(info.namaUsaha);
     outletName.value = OUTLET_NAME;
     trial.value = info;
-    if (new URLSearchParams(window.location.search).has("baru")) sambutan.value = true;
+    // Server yang menentukan (penanda ?baru=1 di URL mudah hilang di HP)
+    if (info.perluSambutan) sambutan.value = true;
   } catch {
     // bukan mode coba gratis
   } finally {
