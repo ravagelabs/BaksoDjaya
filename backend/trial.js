@@ -45,6 +45,9 @@ const G_SECRET = process.env.GOOGLE_CLIENT_SECRET || '';
 const googleAktif = Boolean(G_ID && G_SECRET);
 const G_CALLBACK = `${(process.env.PROD_URL || '').replace(/\/$/, '')}/trial/google/callback`;
 const G_STATE = 'rw_gstate';
+const TEMPLATE_SIAP = ['resto'];
+// Situs depan: tujuan kembali kalau login dari formulir situs gagal
+const SITUS_URL = (process.env.SITUS_URL || 'https://ravageworks.com').replace(/\/$/, '');
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const SQL_SKEMA = ['db/init/01-better-auth.sql', 'db/init/02-schema.sql', 'db/migrations/001_redesign.sql']
@@ -412,7 +415,9 @@ function mulaiGoogle(req, res) {
     if (!googleAktif) return kembali(res, 'google');
     const state = randomBytes(16).toString('hex');
     const usaha = String(req.query.usaha ?? '').trim().slice(0, 100);
-    res.cookie(G_STATE, `${state}.${Buffer.from(usaha).toString('base64url')}`, {
+    // tpl: template yang dipilih di ravageworks.com sebelum daftar (hanya yang sudah siap dipakai)
+    const tpl = TEMPLATE_SIAP.includes(String(req.query.tpl ?? '')) ? String(req.query.tpl) : '';
+    res.cookie(G_STATE, `${state}.${Buffer.from(usaha).toString('base64url')}.${tpl}`, {
         httpOnly: true, sameSite: 'lax', secure: req.secure, path: '/trial/google', maxAge: 10 * 60_000,
     });
     const q = new URLSearchParams({
@@ -463,7 +468,7 @@ async function identitasGoogle(code) {
 async function selesaiGoogle(req, res) {
     const m = new RegExp(`(?:^|;\\s*)${G_STATE}=([^;]+)`).exec(req.headers.cookie || '');
     res.clearCookie(G_STATE, { path: '/trial/google' });
-    const [state, usahaB64 = ''] = m ? decodeURIComponent(m[1]).split('.') : [];
+    const [state, usahaB64 = '', tpl = ''] = m ? decodeURIComponent(m[1]).split('.') : [];
     const a = Buffer.from(String(req.query.state ?? '')), b = Buffer.from(state ?? '');
     if (!googleAktif || !state || a.length !== b.length || !timingSafeEqual(a, b) || !req.query.code) return kembali(res, 'google');
     try {
@@ -481,6 +486,10 @@ async function selesaiGoogle(req, res) {
             const h = await daftarkan(req.ip || 'unknown', d);
             if (h.galat) return kembali(res, h.galat.kode);
             reg = h.k; baru = true;
+            // Template dan nama usaha sudah dipilih di situs: layar sambutan tidak perlu bertanya lagi
+            if (TEMPLATE_SIAP.includes(tpl) && usaha.length >= 2) {
+                await baseDb.none(`UPDATE trial_registry SET sambutan_at = now() WHERE schema_name = $1`, [reg.schema_name]);
+            }
         } else {
             if (!reg.via_google) return kembali(res, 'pakai-password');
             if (reg.status !== 'active' || !reg.expires_at || reg.expires_at.getTime() <= Date.now()) return kembali(res, 'habis');
@@ -539,6 +548,33 @@ async function loginLanding(req, res) {
     } catch (err) {
         console.error('[trial] login landing:', err);
         return res.status(503).json({ error: 'Belum bisa masuk. Silakan coba lagi.' });
+    }
+}
+
+/** POST /trial/pintu (formulir biasa dari ravageworks.com): masuk dengan ID + password, lalu ke Kasir.
+ *  Gagal -> kembali ke situs dengan ?galat=<kode> supaya pesannya tampil di dialog Masuk. */
+const cobaPintu = new Map();
+async function pintu(req, res) {
+    const balik = (kode) => res.redirect(303, `${SITUS_URL}/?galat=${kode}`);
+    const ip = req.ip || 'unknown', kini = Date.now();
+    const c = cobaPintu.get(ip);
+    if (c && kini - c.mulai < 60_000) { if (++c.n > 10) return balik('sering'); } else cobaPintu.set(ip, { mulai: kini, n: 1 });
+    if (cobaPintu.size > 5000) cobaPintu.clear();
+    const email = String(req.body?.email ?? '').trim().toLowerCase();
+    const password = String(req.body?.password ?? '');
+    try {
+        const f = email && password ? await cariSchema(email) : null;
+        if (!f) return balik('sandi');
+        const akun = await tenantFor(f.schema_name).db.oneOrNone(`
+            SELECT a.password FROM "user" u JOIN account a ON a."userId" = u.id AND a."providerId" = 'credential'
+             WHERE lower(u.email) = $1`, [email]);
+        if (!akun?.password || !(await verifyPassword({ hash: akun.password, password }))) return balik('sandi');
+        if (f.status !== 'active' || f.expires_at.getTime() <= kini) return balik('habis');
+        const r = await masukKeSchema(req, res, f.schema_name, email, password, f.expires_at);
+        return r.ok ? res.redirect(303, '/kasir') : balik('sandi');
+    } catch (err) {
+        console.error('[trial] pintu:', err);
+        return balik('google');
     }
 }
 
@@ -714,6 +750,7 @@ export function setupTrial(app) {
     app.post('/trial/admin/ubah', json, adminUbah);
     app.post('/trial/start', json, mulai);
     app.post('/trial/login', json, loginLanding);
+    app.post('/trial/pintu', express.urlencoded({ extended: false, limit: '2kb' }), pintu);
     app.get('/trial/masuk', serahTerima);
     app.post('/api/auth/sign-in/email', json, loginPos);
     app.use(middlewareTenant);
