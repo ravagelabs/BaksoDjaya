@@ -115,23 +115,23 @@ async function exportCsv() {
 </script>
 
 <template>
-  <div class="h-full overflow-y-auto overscroll-contain px-8 py-7">
+  <div class="h-full overflow-y-auto overscroll-contain px-4 py-5 md:px-8 md:py-7">
     <div class="flex flex-wrap items-start justify-between gap-4">
       <div>
-        <h1 class="text-[32px] font-bold leading-tight">
+        <h1 class="text-[22px] font-bold leading-tight tracking-tight md:text-[28px]">
           {{ date === todayISO() ? "Ringkasan hari ini" : "Ringkasan harian" }}
         </h1>
-        <p class="mt-1 text-[15px] text-muted-foreground">{{ shortDate(date + "T12:00:00+07:00") }} · {{ OUTLET_BRANCH }}</p>
+        <p class="mt-1 text-[13px] text-muted-foreground md:text-[14px]">{{ shortDate(date + "T12:00:00+07:00") }} · {{ OUTLET_BRANCH }}</p>
       </div>
-      <div class="flex gap-3">
+      <div class="flex w-full gap-2 sm:w-auto">
         <input
           v-model="date"
           type="date"
           :max="todayISO()"
           aria-label="Tanggal laporan"
-          class="h-14 rounded-xl border bg-card px-4 text-[15px] outline-none focus:border-primary"
+          class="h-11 min-w-0 flex-1 rounded-xl border bg-card px-3 text-[15px] outline-none focus:border-primary sm:flex-none"
         />
-        <Button variant="secondary" class="h-14 w-48 justify-start rounded-xl px-6 text-lg font-semibold" :disabled="exporting" @click="exportCsv">
+        <Button variant="secondary" class="h-11 shrink-0 rounded-xl px-4 text-[15px] font-semibold" :disabled="exporting" @click="exportCsv">
           <Download /> {{ exporting ? "Menyiapkan..." : "Ekspor" }}
         </Button>
       </div>
@@ -141,30 +141,30 @@ async function exportCsv() {
     <p v-else-if="loading && !report" class="mt-8 text-[15px] text-muted-foreground">Memuat laporan...</p>
 
     <template v-else-if="report">
-      <div class="mt-8 grid gap-6 md:grid-cols-3">
-        <div class="rounded-[20px] bg-muted/50 p-7">
-          <p class="text-lg text-muted-foreground">Penjualan neto</p>
-          <p class="tabular mt-3 text-[40px] font-bold leading-none tracking-tight">{{ formatRp(report.net_sales) }}</p>
-          <p class="mt-4 text-[15px] text-muted-foreground">{{ report.transactions }} transaksi</p>
+      <div class="mt-5 grid gap-2.5 md:mt-7 md:grid-cols-3 md:gap-4">
+        <div class="rounded-2xl bg-muted/50 p-4 md:p-6">
+          <p class="text-[13px] text-muted-foreground md:text-[15px]">Penjualan neto</p>
+          <p class="tabular mt-1.5 text-[28px] font-bold leading-none tracking-tight md:mt-3 md:text-[36px]">{{ formatRp(report.net_sales) }}</p>
+          <p class="mt-2 text-[13px] text-muted-foreground md:mt-3 md:text-[14px]">{{ report.transactions }} transaksi</p>
         </div>
-        <div class="rounded-[20px] bg-muted/50 p-7">
-          <p class="text-lg text-muted-foreground">Estimasi HPP</p>
-          <p class="tabular mt-3 text-[40px] font-bold leading-none tracking-tight">{{ formatRp(report.hpp) }}</p>
-          <p class="mt-4 text-[15px] text-muted-foreground">Berdasarkan HPP per menu</p>
+        <div class="rounded-2xl bg-muted/50 p-4 md:p-6">
+          <p class="text-[13px] text-muted-foreground md:text-[15px]">Estimasi HPP</p>
+          <p class="tabular mt-1.5 text-[28px] font-bold leading-none tracking-tight md:mt-3 md:text-[36px]">{{ formatRp(report.hpp) }}</p>
+          <p class="mt-2 text-[13px] text-muted-foreground md:mt-3 md:text-[14px]">Berdasarkan HPP per menu</p>
         </div>
-        <div class="rounded-[20px] bg-muted/50 p-7">
-          <p class="text-lg text-muted-foreground">Laba kotor</p>
-          <p class="tabular mt-3 text-[40px] font-bold leading-none tracking-tight">{{ formatRp(report.gross_profit) }}</p>
-          <p class="mt-4 text-[15px] text-muted-foreground">Sebelum biaya operasional</p>
+        <div class="rounded-2xl bg-muted/50 p-4 md:p-6">
+          <p class="text-[13px] text-muted-foreground md:text-[15px]">Laba kotor</p>
+          <p class="tabular mt-1.5 text-[28px] font-bold leading-none tracking-tight md:mt-3 md:text-[36px]">{{ formatRp(report.gross_profit) }}</p>
+          <p class="mt-2 text-[13px] text-muted-foreground md:mt-3 md:text-[14px]">Sebelum biaya operasional</p>
         </div>
       </div>
 
-      <div class="mt-7 grid gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
-        <section class="rounded-[20px] border p-8">
-          <h2 class="text-2xl font-semibold">Penjualan per jam</h2>
+      <div class="mt-4 grid gap-4 md:mt-6 md:gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
+        <section class="min-w-0 rounded-2xl border p-4 md:p-7">
+          <h2 class="text-[17px] font-semibold md:text-[19px]">Penjualan per jam</h2>
           <p class="mt-1 text-[15px] text-muted-foreground">Nilai penjualan dalam ribuan rupiah</p>
-          <div class="mt-8 flex h-64 items-end gap-3" role="img" :aria-label="`Grafik penjualan per jam tanggal ${date}`">
-            <div v-for="b in bars" :key="b.hour" class="flex h-full flex-1 flex-col items-center justify-end gap-3">
+          <div class="-mx-1 mt-5 flex h-48 items-end gap-1.5 overflow-x-auto px-1 [scrollbar-width:none] md:mt-8 md:h-64 md:gap-3" role="img" :aria-label="`Grafik penjualan per jam tanggal ${date}`">
+            <div v-for="b in bars" :key="b.hour" class="flex h-full min-w-9 flex-1 flex-col items-center justify-end gap-2 md:gap-3">
               <span v-if="b.total" class="tabular text-xs text-muted-foreground">{{ number.format(Math.round(b.total / 1000)) }}</span>
               <div
                 class="w-full max-w-16 rounded-lg transition-all"
@@ -172,17 +172,17 @@ async function exportCsv() {
                 :style="{ height: b.total ? `${Math.max(b.pct, 4)}%` : '4px' }"
                 :title="`${String(b.hour).padStart(2, '0')}.00 · ${formatRp(b.total)}`"
               />
-              <span class="tabular text-sm text-muted-foreground">{{ String(b.hour).padStart(2, "0") }}.00</span>
+              <span class="tabular text-[11px] text-muted-foreground md:text-sm">{{ String(b.hour).padStart(2, "0") }}.00</span>
             </div>
           </div>
         </section>
 
-        <section class="flex flex-col rounded-[20px] bg-muted/50 p-8">
-          <h2 class="text-2xl font-semibold">Menu terlaris</h2>
+        <section class="flex min-w-0 flex-col rounded-2xl bg-muted/50 p-4 md:p-7">
+          <h2 class="text-[17px] font-semibold md:text-[19px]">Menu terlaris</h2>
           <p v-if="!report.top_products.length" class="mt-6 text-[15px] text-muted-foreground">Belum ada penjualan.</p>
-          <ul class="mt-6 flex flex-col gap-5">
+          <ul class="mt-4 flex flex-col gap-3 md:mt-6 md:gap-4">
             <li v-for="p in report.top_products.slice(0, 3)" :key="p.name" class="flex items-baseline justify-between gap-3">
-              <span class="text-lg font-medium">{{ p.name.split(" - ")[0].toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase()) }}</span>
+              <span class="text-[15px] font-medium md:text-[16px]">{{ p.name.split(" - ")[0].toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase()) }}</span>
               <span class="tabular text-[15px] text-muted-foreground">{{ p.qty }} porsi</span>
             </li>
           </ul>
