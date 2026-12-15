@@ -22,7 +22,7 @@ const now = ref(Date.now());
 const filter = ref(null); // null | available | occupied | waiting_payment
 
 const STATUS = {
-  available: { label: "Tersedia", card: "bg-[#f8f8fa]", text: "text-muted-foreground", chip: "bg-muted text-foreground" },
+  available: { label: "Tersedia", card: "bg-card", text: "text-success", chip: "bg-muted text-foreground" },
   occupied: { label: "Terisi", card: "bg-secondary", text: "text-primary", chip: "bg-secondary text-primary" },
   waiting_payment: { label: "Menunggu bayar", card: "bg-warning-soft", text: "text-warning", chip: "bg-warning-soft text-warning" },
 };
@@ -60,7 +60,7 @@ const counts = computed(() => {
 const visible = computed(() => (filter.value ? tables.value.filter((t) => t.status === filter.value) : tables.value));
 
 function subline(t) {
-  if (t.status === "available") return "Ketuk untuk buka";
+  if (t.status === "available") return "";
   if (t.status === "waiting_payment") return formatRp(t.grand_total);
   const parts = [];
   if (t.guests) parts.push(`${t.guests} tamu`);
@@ -88,52 +88,60 @@ function open(t) {
 </script>
 
 <template>
-  <div class="h-full overflow-y-auto overscroll-contain px-8 py-7">
-    <div class="flex items-start justify-between gap-4">
-      <h1 class="text-[32px] font-bold leading-tight">Ruang makan</h1>
+  <div class="h-full overflow-y-auto overscroll-contain px-4 py-5 md:px-8 md:py-7">
+    <div class="flex items-center justify-between gap-3">
+      <h1 class="text-[22px] font-bold leading-tight tracking-tight md:text-[28px]">Ruang makan</h1>
       <RouterLink
         to="/meja/qr"
-        class="flex h-11 shrink-0 items-center gap-2 rounded-xl border bg-card px-4 text-[15px] font-semibold text-primary hover:bg-muted/60"
+        class="flex h-9 shrink-0 items-center gap-1.5 rounded-full border bg-card px-3 text-[13px] font-semibold text-primary hover:bg-muted/60 md:h-10 md:px-4 md:text-[14px]"
       >
-        <QrCode class="size-5" /> QR pesan di meja
+        <QrCode class="size-4" /> QR meja
       </RouterLink>
     </div>
-    <p class="mt-1 text-[15px] text-muted-foreground">
-      {{ tables.length }} meja · {{ counts.available }} tersedia · {{ counts.occupied }} terisi ·
-      {{ counts.waiting_payment }} menunggu bayar
+    <p class="mt-1 text-[13px] text-muted-foreground md:text-[14px]">
+      {{ tables.length }} meja · {{ counts.occupied }} terisi · {{ counts.waiting_payment }} menunggu bayar
     </p>
 
-    <div class="mt-6 flex flex-wrap gap-3" role="group" aria-label="Filter status meja">
+    <div class="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0" role="group" aria-label="Filter status meja">
       <button
-        v-for="(s, key) in STATUS"
+        type="button"
+        class="h-9 shrink-0 rounded-full px-3.5 text-[13px] font-semibold transition"
+        :class="filter === null ? 'bg-foreground text-background' : 'bg-muted text-foreground'"
+        :aria-pressed="filter === null"
+        @click="filter = null"
+      >
+        Semua <span class="tabular opacity-70">{{ tables.length }}</span>
+      </button>
+      <button
+        v-for="key in ['occupied', 'waiting_payment']"
         :key="key"
         type="button"
-        class="h-11 w-56 rounded-full px-5 text-left text-[15px] font-medium ring-primary/50 transition"
-        :class="[s.chip, filter === key ? 'ring-2' : 'opacity-90 hover:opacity-100']"
+        class="h-9 shrink-0 rounded-full px-3.5 text-[13px] font-medium transition"
+        :class="filter === key ? 'bg-foreground text-background' : STATUS[key].chip"
         :aria-pressed="filter === key"
         @click="filter = filter === key ? null : key"
       >
-        {{ s.label }} <span class="tabular opacity-70">({{ counts[key] }})</span>
+        {{ STATUS[key].label }} <span class="tabular opacity-70">{{ counts[key] }}</span>
       </button>
     </div>
 
-    <p v-if="loading" class="mt-8 text-[15px] text-muted-foreground">Memuat meja...</p>
-    <p v-else-if="error" class="mt-8 text-[15px] text-destructive">{{ error }}</p>
-    <div v-else class="mt-7 grid grid-cols-2 gap-6 lg:grid-cols-3 xl:grid-cols-4">
+    <p v-if="loading" class="mt-6 text-[15px] text-muted-foreground">Memuat meja...</p>
+    <p v-else-if="error" class="mt-6 text-[15px] text-destructive">{{ error }}</p>
+    <div v-else class="mt-4 grid grid-cols-2 gap-2.5 md:mt-6 md:gap-4 lg:grid-cols-3 xl:grid-cols-4">
       <button
         v-for="t in visible"
         :key="t.id"
         type="button"
-        class="flex min-h-40 flex-col rounded-[20px] p-7 text-left transition hover:brightness-[0.98] focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none"
+        class="flex min-h-[92px] flex-col rounded-2xl border border-black/5 p-3.5 text-left transition hover:brightness-[0.98] focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none md:min-h-32 md:p-5"
         :class="STATUS[t.status].card"
         @click="open(t)"
       >
-        <span class="flex items-baseline justify-between">
-          <span class="tabular text-[40px] font-semibold leading-none">{{ t.code }}</span>
-          <span class="text-[15px] text-muted-foreground">{{ t.seats }} kursi</span>
+        <span class="flex items-baseline justify-between gap-2">
+          <span class="tabular text-[28px] font-semibold leading-none tracking-tight md:text-[36px]">{{ t.code }}</span>
+          <span class="shrink-0 text-[13px] text-muted-foreground">{{ t.seats }} kursi</span>
         </span>
-        <span class="mt-5 text-xl font-semibold" :class="STATUS[t.status].text">{{ STATUS[t.status].label }}</span>
-        <span class="tabular mt-3 text-[17px] text-muted-foreground">{{ subline(t) }}</span>
+        <span class="mt-auto pt-2 text-[15px] font-semibold md:text-[17px]" :class="STATUS[t.status].text">{{ STATUS[t.status].label }}</span>
+        <span v-if="subline(t)" class="tabular text-[13px] text-muted-foreground md:text-[14px]">{{ subline(t) }}</span>
       </button>
     </div>
 
