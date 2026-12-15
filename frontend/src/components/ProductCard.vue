@@ -35,8 +35,8 @@ const disabled = computed(() => !props.product.is_available);
           Stok habis
         </span>
       </div>
-      <p class="mt-3 pr-14 text-[19px] font-bold leading-snug">{{ titleCase(product.name) }}</p>
-      <p class="tabular mt-0.5 pr-14 text-[17px] text-foreground/80">
+      <p class="mt-2 pr-12 text-[15px] font-semibold leading-snug md:mt-3 md:pr-14 md:text-[17px]">{{ titleCase(product.name) }}</p>
+      <p class="tabular mt-0.5 pr-12 text-[14px] text-foreground/75 md:pr-14 md:text-[15px]">
         <span v-if="product.isPaket">mulai </span>{{ formatRp(product.price) }}
       </p>
     </button>
