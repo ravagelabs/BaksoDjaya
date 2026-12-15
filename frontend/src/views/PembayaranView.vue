@@ -111,10 +111,10 @@ function closePrint(open) {
 </script>
 
 <template>
-  <div class="h-full overflow-y-auto overscroll-contain px-6 py-5">
+  <div class="h-full overflow-y-auto overscroll-contain px-4 py-5 md:px-8 md:py-7">
     <div class="flex items-start justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-bold leading-tight">
+        <h1 class="text-[22px] font-bold leading-tight tracking-tight md:text-[28px]">
           Pembayaran {{ order.billId ? orderNo(order.billId) : "pesanan baru" }}
         </h1>
         <p class="mt-0.5 text-sm text-muted-foreground">{{ meta }}</p>
@@ -147,7 +147,7 @@ function closePrint(open) {
           <dd class="text-right">{{ number.format(order.tax) }}</dd>
         </dl>
         <p class="mt-6 text-sm text-muted-foreground">Total bayar</p>
-        <p class="tabular mt-1 text-[38px] font-bold leading-none tracking-tight">{{ formatRp(order.total) }}</p>
+        <p class="tabular mt-1 text-[30px] font-bold leading-none tracking-tight md:text-[38px]">{{ formatRp(order.total) }}</p>
         <p class="mt-4 text-xs text-muted-foreground">Pajak mengikuti pengaturan outlet.</p>
       </section>
 
