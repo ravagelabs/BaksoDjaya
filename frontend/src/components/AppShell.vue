@@ -97,6 +97,18 @@ const sisaWaktu = computed(() => {
   return `sisa ${hari > 0 ? `${hari} hari ` : ""}${jam}`;
 });
 
+// Chip masa coba di kepala: "Trial · sisa 6 hari"; kuning saat sisa 3 hari atau kurang
+const sisaHari = computed(() => {
+  if (!trial.value?.expiresAt) return null;
+  return Math.max(0, Math.ceil((new Date(trial.value.expiresAt).getTime() - sekarang.value) / 86400_000));
+});
+const hampirHabis = computed(() => sisaHari.value !== null && sisaHari.value <= 3);
+const labelTrial = computed(() => {
+  if (sisaHari.value === null) return "Trial";
+  if (sisaHari.value === 0) return "Trial berakhir";
+  return `Trial · sisa ${sisaHari.value} hari`;
+});
+
 // Langganan: tombol membuka WhatsApp Ravage Works dengan pesan yang sudah terisi
 const berlangganan = computed(() => trial.value?.paket === "langganan");
 const aktifSampai = computed(() =>
@@ -174,11 +186,11 @@ async function confirmLogout() {
   <div class="flex h-dvh flex-col overflow-hidden bg-card pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] print:h-auto print:overflow-visible">
     <header class="flex shrink-0 flex-wrap items-center gap-x-4 border-b md:gap-x-6 bg-card px-4 pt-[env(safe-area-inset-top)] text-foreground md:h-16 md:flex-nowrap md:px-6 md:pt-0 print:hidden">
       <RouterLink to="/kasir" class="flex shrink-0 items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/40">
-        <BrandLogo variant="light" class="!h-8" />
+        <BrandLogo variant="light" class="!h-7 md:!h-8" />
       </RouterLink>
 
       <nav
-        class="order-last -mx-4 flex h-12 w-[calc(100%+2rem)] items-stretch gap-1 overflow-x-auto px-2 [scrollbar-width:none] md:order-none md:mx-0 md:h-auto md:w-auto md:flex-1 md:justify-center md:gap-2 md:self-stretch md:px-0"
+        class="order-last -mx-4 flex h-10 w-[calc(100%+2rem)] items-stretch gap-1 overflow-x-auto px-2 [scrollbar-width:none] md:order-none md:mx-0 md:h-auto md:w-auto md:flex-1 md:justify-center md:gap-2 md:self-stretch md:px-0"
         aria-label="Menu utama"
       >
         <RouterLink
@@ -191,39 +203,38 @@ async function confirmLogout() {
           <a
             :href="href"
             :data-tour="`nav-${item.to.slice(1)}`"
-            class="relative flex shrink-0 items-center px-3 text-[15px] transition-colors md:px-4 md:text-[16px] outline-none focus-visible:bg-muted"
+            class="relative flex shrink-0 items-center px-2.5 text-[14px] transition-colors md:px-4 md:text-[15px] outline-none focus-visible:bg-muted"
             :class="isActive ? 'font-semibold text-primary' : 'text-foreground/75 hover:text-foreground'"
             :aria-current="isActive ? 'page' : undefined"
             @click="navigate"
           >
             {{ item.label }}
-            <span v-if="isActive" class="absolute inset-x-3 bottom-1.5 h-[3px] rounded-full bg-primary md:bottom-2.5" />
+            <span v-if="isActive" class="absolute inset-x-2.5 bottom-0 h-[2px] rounded-full bg-primary md:inset-x-4 md:bottom-2.5 md:h-[3px]" />
           </a>
         </RouterLink>
       </nav>
 
-      <div class="ml-auto flex h-14 shrink-0 items-center gap-3 md:ml-0 md:h-auto md:gap-4">
+      <div class="ml-auto flex h-[52px] shrink-0 items-center gap-2.5 md:ml-0 md:h-auto md:gap-3">
         <span v-if="berlangganan" class="hidden text-[14px] text-muted-foreground lg:inline">
           Langganan aktif · s.d. {{ aktifSampai }}
         </span>
-        <template v-else-if="trial">
-          <span class="hidden text-[14px] text-muted-foreground tabular-nums lg:inline" role="timer">
-            Uji coba · {{ sisaWaktu }}
-          </span>
-          <a
-            data-tour="langganan"
-            :href="linkLangganan"
-            target="_blank"
-            rel="noopener"
-            class="flex h-10 items-center rounded-full bg-primary px-4 text-[14px] font-semibold text-primary-foreground outline-none hover:opacity-90 focus-visible:ring-3 focus-visible:ring-ring/40"
-          >
-            Langganan
-          </a>
-        </template>
+        <a
+          v-else-if="trial"
+          data-tour="langganan"
+          :href="linkLangganan"
+          target="_blank"
+          rel="noopener"
+          :title="`Masa coba ${sisaWaktu}. Ketuk untuk berlangganan.`"
+          class="flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold tabular-nums outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/40"
+          :class="hampirHabis ? 'bg-amber-50 text-amber-800 hover:bg-amber-100' : 'bg-primary/10 text-primary hover:bg-primary/15'"
+        >
+          <span class="size-1.5 rounded-full" :class="hampirHabis ? 'bg-amber-500' : 'bg-primary'" aria-hidden="true" />
+          {{ labelTrial }}
+        </a>
         <span v-else-if="trialDicek" class="hidden text-[15px] font-medium lg:inline">{{ outletName }}</span>
         <DropdownMenu>
           <DropdownMenuTrigger
-            class="flex size-10 items-center justify-center rounded-full bg-primary text-[14px] font-semibold text-primary-foreground outline-none hover:opacity-90 focus-visible:ring-3 focus-visible:ring-ring/40"
+            class="flex size-8 items-center justify-center rounded-full bg-muted text-[12px] font-semibold text-foreground/80 outline-none hover:bg-muted/70 focus-visible:ring-3 focus-visible:ring-ring/40 md:size-9 md:text-[13px]"
             :aria-label="`Akun ${user.name}`"
           >
             {{ initials }}
