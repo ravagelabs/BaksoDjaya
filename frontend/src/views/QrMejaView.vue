@@ -39,14 +39,14 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="h-full overflow-y-auto overscroll-contain px-8 py-7 print:h-auto print:overflow-visible print:p-0">
+  <div class="h-full overflow-y-auto overscroll-contain px-4 py-5 md:px-8 md:py-7 print:h-auto print:overflow-visible print:p-0">
     <div class="flex flex-wrap items-center justify-between gap-4 print:hidden">
       <div>
-        <RouterLink to="/meja" class="mb-2 inline-flex items-center gap-1.5 text-[15px] text-muted-foreground hover:text-foreground">
+        <RouterLink to="/meja" class="mb-2 inline-flex items-center gap-1.5 text-[14px] text-muted-foreground hover:text-foreground">
           <ArrowLeft class="size-4" /> Ruang makan
         </RouterLink>
-        <h1 class="text-[32px] font-bold leading-tight">QR pesan di meja</h1>
-        <p class="mt-1 text-[15px] text-muted-foreground">Cetak, lalu taruh di tiap meja. Pelanggan scan, pilih menu, dan pesanan langsung masuk ke Dapur.</p>
+        <h1 class="text-[22px] font-bold leading-tight tracking-tight md:text-[28px]">QR pesan di meja</h1>
+        <p class="mt-1 text-[13px] text-muted-foreground md:text-[14px]">Cetak, lalu taruh di tiap meja. Pelanggan scan, pilih menu, dan pesanan langsung masuk ke Dapur.</p>
       </div>
       <button
         type="button"
