@@ -202,11 +202,11 @@ function goPay() {
   <div class="relative flex h-full">
     <!-- Kiri: menu -->
     <section class="flex min-w-0 flex-1 flex-col pb-20 md:pb-0">
-      <div class="px-6 pt-6">
-        <div class="flex min-w-0 items-center gap-4">
-          <h1 class="text-[34px] font-extrabold leading-none tracking-tight">Menu</h1>
+      <div class="px-4 pt-4 md:px-6 md:pt-6">
+        <div class="flex min-w-0 items-center gap-3 md:gap-4">
+          <h1 class="text-[22px] font-bold leading-none tracking-tight md:text-[30px]">Menu</h1>
           <span
-            class="flex h-11 min-w-0 items-center justify-between gap-3 truncate rounded-xl border bg-card px-4 text-[16px] sm:min-w-48"
+            class="flex h-9 min-w-0 items-center justify-between gap-3 truncate rounded-full border bg-card px-3 text-[13px] text-muted-foreground sm:min-w-48 md:h-10 md:text-[14px]"
             :title="longDate()"
           >
             {{ OUTLET_BRANCH }}
@@ -214,42 +214,42 @@ function goPay() {
           </span>
         </div>
 
-        <label class="relative mt-5 block">
+        <label class="relative mt-3 block md:mt-5">
           <span class="sr-only">Cari menu</span>
-          <Search class="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted-foreground" />
+          <Search class="pointer-events-none absolute top-1/2 left-3.5 size-[18px] -translate-y-1/2 text-muted-foreground" />
           <input
             v-model="query"
             type="search"
             placeholder="Cari menu atau kode produk"
-            class="h-13 w-full rounded-2xl bg-muted pr-4 pl-12 text-[17px] outline-none placeholder:text-muted-foreground focus:ring-3 focus:ring-ring/20"
+            class="h-11 w-full rounded-xl bg-muted pr-4 pl-10 text-[16px] outline-none md:h-12 placeholder:text-muted-foreground focus:ring-3 focus:ring-ring/20"
           />
         </label>
 
-        <div class="mt-4 flex gap-1 overflow-x-auto" role="tablist" aria-label="Kategori">
+        <div class="-mx-4 mt-2 flex gap-1 overflow-x-auto px-2 [scrollbar-width:none] md:mx-0 md:mt-3 md:px-0" role="tablist" aria-label="Kategori">
           <button
             v-for="c in ['Semua', ...catalog.categories]"
             :key="c"
             type="button"
             role="tab"
             :aria-selected="category === c"
-            class="relative h-11 shrink-0 px-3 text-[17px] transition-colors"
+            class="relative h-10 shrink-0 px-2.5 text-[14px] transition-colors md:h-11 md:px-3 md:text-[15px]"
             :class="category === c ? 'font-semibold text-primary' : 'text-foreground/75 hover:text-foreground'"
             @click="category = c"
           >
             {{ c }}
-            <span v-if="category === c" class="absolute inset-x-1 bottom-0 h-[3px] rounded-full bg-primary" />
+            <span v-if="category === c" class="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-primary" />
           </button>
         </div>
       </div>
 
-      <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pt-4 pb-6">
+      <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-3 pb-6 md:px-6 md:pt-4">
         <p v-if="catalog.loading" class="text-[15px] text-muted-foreground">Memuat menu...</p>
         <div v-else-if="catalog.error" class="flex items-center gap-3 text-[15px] text-destructive">
           {{ catalog.error }}
           <Button variant="secondary" size="sm" @click="catalog.load(true)">Coba lagi</Button>
         </div>
         <p v-else-if="!visibleProducts.length" class="text-[15px] text-muted-foreground">Menu tidak ditemukan.</p>
-        <div v-else data-tour="menu" class="grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] gap-x-5 gap-y-7">
+        <div v-else data-tour="menu" class="grid grid-cols-2 gap-x-3 gap-y-5 md:grid-cols-[repeat(auto-fill,minmax(240px,1fr))] md:gap-x-5 md:gap-y-7">
           <ProductCard
             v-for="p in visibleProducts"
             :key="p.id"
@@ -287,9 +287,9 @@ function goPay() {
       >
         <span class="h-1.5 w-10 rounded-full bg-muted-foreground/30" />
       </button>
-      <div class="px-6 pt-5">
+      <div class="px-4 pt-4 md:px-6 md:pt-5">
         <div class="flex items-start justify-between gap-3">
-          <h2 class="text-[30px] font-extrabold leading-tight tracking-tight">{{ title }}</h2>
+          <h2 class="text-[22px] font-bold leading-tight tracking-tight md:text-[28px]">{{ title }}</h2>
           <div class="flex shrink-0 items-center">
             <button
               v-if="inKitchen"
@@ -349,7 +349,7 @@ function goPay() {
         <p class="mt-2.5 text-sm text-muted-foreground">{{ flowHint }}</p>
       </div>
 
-      <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pt-3">
+      <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-3 md:px-6">
         <div v-if="order.isEmpty" class="flex h-full flex-col items-center justify-center pb-10 text-center">
           <p class="text-[17px] font-semibold">Belum ada item</p>
           <p class="mt-1 text-[15px] text-muted-foreground">Ketuk menu di kiri untuk mulai.</p>
@@ -364,12 +364,12 @@ function goPay() {
               @click="toggleLine(line.key)"
             >
               <span class="min-w-0 flex-1">
-                <span class="block text-[17px] font-semibold leading-snug">{{ splitName(line.name).title }}</span>
+                <span class="block text-[15px] font-semibold leading-snug md:text-[16px]">{{ splitName(line.name).title }}</span>
                 <span v-if="lineDetail(line)" class="mt-0.5 block text-[15px] text-muted-foreground">{{ lineDetail(line) }}</span>
                 <span v-if="line.note" class="mt-0.5 block text-[15px] text-muted-foreground">{{ line.note }}</span>
               </span>
               <span class="tabular flex h-9 min-w-11 shrink-0 items-center justify-center rounded-lg border px-2 text-[16px]">{{ line.qty }}</span>
-              <span class="tabular w-24 shrink-0 pt-1.5 text-right text-[17px]">{{ formatRp(line.price * line.qty) }}</span>
+              <span class="tabular w-24 shrink-0 pt-1.5 text-right text-[15px] md:text-[16px]">{{ formatRp(line.price * line.qty) }}</span>
             </button>
             <div v-if="activeLine === line.key" class="flex items-center gap-3 pb-4">
               <div class="flex h-11 items-center rounded-xl bg-muted px-1">
@@ -413,14 +413,14 @@ function goPay() {
         </div>
       </div>
 
-      <div class="border-t px-6 pt-4 pb-5">
+      <div class="border-t px-4 pt-3 pb-4 md:px-6 md:pt-4 md:pb-5">
         <dl class="tabular grid grid-cols-[1fr_auto] gap-y-1.5 text-[15px]">
           <dt class="text-muted-foreground">Subtotal</dt>
           <dd class="text-right">{{ formatRp(order.subtotal) }}</dd>
           <dt class="text-muted-foreground">Pajak / biaya</dt>
           <dd class="text-right">{{ formatRp(order.tax) }}</dd>
           <dt class="mt-2 self-end text-xl font-semibold">Total</dt>
-          <dd class="mt-2 text-right text-[34px] font-bold leading-none tracking-tight">{{ formatRp(order.total) }}</dd>
+          <dd class="mt-2 text-right text-[28px] font-bold leading-none tracking-tight md:text-[34px]">{{ formatRp(order.total) }}</dd>
         </dl>
 
         <!-- Kiri: aksi sekunder, kanan: aksi utama (satu baris supaya daftar pesanan lebih panjang) -->
