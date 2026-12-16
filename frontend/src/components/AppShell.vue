@@ -43,9 +43,11 @@ const NAV = [
   { to: "/meja", label: "Meja" },
   { to: "/dapur", label: "Dapur" },
   { to: "/transaksi", label: "Transaksi" },
+  { to: "/member", label: "Member" },
   { to: "/laporan", label: "Laporan" },
   { to: "/pengaturan", label: "Pengaturan" },
 ];
+const menu = computed(() => NAV.filter((n) => n.to !== "/member" || ui.memberAktif));
 
 // ---- Mode coba gratis: nama usaha pendaftar + pengingat sisa hari (di POS live /trial/saya tidak ada) ----
 const outletName = ref(OUTLET_NAME);
@@ -53,6 +55,7 @@ const trial = ref(null); // { namaUsaha, sisaHari, totalHari }
 const trialDicek = ref(false); // jangan tampilkan nama default sebelum /trial/saya selesai
 const sambutan = ref(false); // layar sambutan untuk toko yang baru dibuat
 const tur = ref(null); // komponen tur fitur (untuk "Ulangi tur")
+onMounted(() => order.muatDiskon());
 onMounted(async () => {
   try {
     const info = await api("/trial/saya");
@@ -60,6 +63,7 @@ onMounted(async () => {
     setOutletName(info.namaUsaha);
     outletName.value = OUTLET_NAME;
     trial.value = info;
+    ui.memberAktif = info.member !== false;
     // Server yang menentukan (penanda ?baru=1 di URL mudah hilang di HP)
     if (info.perluSambutan) sambutan.value = true;
   } catch {
@@ -197,7 +201,7 @@ async function confirmLogout() {
         aria-label="Menu utama"
       >
         <RouterLink
-          v-for="item in NAV"
+          v-for="item in menu"
           :key="item.to"
           v-slot="{ href, navigate, isActive }"
           :to="item.to"
