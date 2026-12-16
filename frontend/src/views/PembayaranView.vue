@@ -143,6 +143,10 @@ function closePrint(open) {
         <dl class="tabular mt-4 grid grid-cols-[1fr_auto] gap-x-6 gap-y-2 border-t pt-4 text-[15px]">
           <dt>Subtotal</dt>
           <dd class="text-right">{{ number.format(order.subtotal) }}</dd>
+          <template v-if="order.discount > 0">
+            <dt>Diskon member ({{ order.memberPct }}%)</dt>
+            <dd class="text-right text-emerald-700">−{{ number.format(order.discount) }}</dd>
+          </template>
           <dt>Pajak / biaya</dt>
           <dd class="text-right">{{ number.format(order.tax) }}</dd>
         </dl>
