@@ -63,6 +63,10 @@ export function buildEscposReceipt(bill) {
   }
 
   write(line());
+  if (bill.discount > 0) {
+    write(row("Subtotal", rupiah.format(bill.grand_total + bill.discount)));
+    write(row("Diskon member", `-${rupiah.format(bill.discount)}`));
+  }
   cmd(0x1b, 0x45, 0x01);       // bold on
   write(row("TOTAL", rupiah.format(bill.grand_total)));
   cmd(0x1b, 0x45, 0x00);       // bold off
