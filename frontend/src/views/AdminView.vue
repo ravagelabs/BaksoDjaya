@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from "vue";
 import { api } from "@/lib/api";
 import { useUiStore } from "@/stores/ui";
+import { formatRp } from "@/lib/format";
 
 // Daftar pendaftar Ravage POS untuk pemilik: siapa yang mencoba, siapa yang sudah langganan,
 // dan tombol untuk memperpanjang / mengaktifkan langganan setelah pembayaran diterima.
@@ -22,6 +23,36 @@ async function muat() {
   }
 }
 onMounted(muat);
+
+// Pembayaran transfer: yang menunggu di atas, dengan bukti, Terima, dan Tolak
+const bayar = ref([]);
+const bukaBukti = ref("");
+const menunggu = computed(() => bayar.value.filter((b) => b.status === "menunggu"));
+async function muatBayar() {
+  try {
+    bayar.value = await api("/trial/admin/pembayaran");
+  } catch {
+    bayar.value = [];
+  }
+}
+onMounted(muatBayar);
+async function putus(b, aksi) {
+  let alasan = "";
+  if (aksi === "tolak") {
+    alasan = (window.prompt(`Alasan singkat penolakan untuk ${b.nama_usaha} (tampil ke pemilik toko):`) || "").trim();
+    if (!alasan) return;
+  } else if (!window.confirm(`Terima pembayaran ${formatRp(b.jumlah)} dari ${b.nama_usaha} dan aktifkan langganannya?`)) return;
+  sibuk.value = `b${b.id}`;
+  try {
+    await api("/trial/admin/pembayaran/putus", { method: "POST", body: { id: b.id, aksi, alasan } });
+    ui.toast(aksi === "terima" ? `${b.nama_usaha}: langganan aktif` : `${b.nama_usaha}: pembayaran ditolak`);
+    await Promise.all([muat(), muatBayar()]);
+  } catch (e) {
+    ui.toast(e.message);
+  } finally {
+    sibuk.value = "";
+  }
+}
 
 const tgl = (v) => (v ? new Date(v).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) : "-");
 const aktif = (r) => r.status === "active" && r.habis && new Date(r.habis) > new Date();
@@ -63,6 +94,23 @@ const wa = (hp) => `https://wa.me/${String(hp).replace(/\D/g, "").replace(/^0/, 
       <p class="mt-1 text-[15px] text-muted-foreground">
         {{ ringkas.total }} pendaftar · {{ ringkas.coba }} uji coba · {{ ringkas.langganan }} langganan · {{ ringkas.habis }} habis
       </p>
+      <section v-if="menunggu.length" class="mt-5 space-y-3">
+        <h2 class="text-[17px] font-semibold">Menunggu konfirmasi ({{ menunggu.length }})</h2>
+        <div v-for="b in menunggu" :key="b.id" class="flex flex-wrap items-center gap-3 rounded-xl border bg-amber-50/50 p-4">
+          <div class="min-w-0 flex-1">
+            <p class="font-medium">{{ b.nama_usaha }} · {{ formatRp(b.jumlah) }}</p>
+            <p class="text-[14px] text-muted-foreground">
+              {{ b.paket === "member" ? "POS + Membership" : "POS" }} · {{ b.periode }} · {{ tgl(b.dibuat_at) }} · {{ b.email }}
+            </p>
+          </div>
+          <button class="h-9 rounded-lg border px-3 text-[13px] font-medium" @click="bukaBukti = bukaBukti === b.id ? '' : b.id">
+            {{ bukaBukti === b.id ? "Tutup bukti" : "Lihat bukti" }}
+          </button>
+          <button class="h-9 rounded-lg bg-primary px-3 text-[13px] font-semibold text-primary-foreground disabled:opacity-50" :disabled="sibuk === `b${b.id}`" @click="putus(b, 'terima')">Terima</button>
+          <button class="h-9 rounded-lg border px-3 text-[13px] font-medium disabled:opacity-50" :disabled="sibuk === `b${b.id}`" @click="putus(b, 'tolak')">Tolak</button>
+          <img v-if="bukaBukti === b.id" :src="`/trial/admin/pembayaran/${b.id}/bukti`" alt="Bukti transfer" class="max-h-[60vh] w-full rounded-lg border object-contain" />
+        </div>
+      </section>
       <div class="mt-5 overflow-x-auto rounded-xl border">
         <table class="w-full min-w-[820px] text-left text-[14px]">
           <thead class="bg-muted/60 text-muted-foreground">
