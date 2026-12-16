@@ -55,6 +55,7 @@ const BILL_SELECT = `
         u.name AS employee_name,
         c.name AS customer_name,
         c.type AS customer_type,
+        c.is_member AS customer_is_member,
         b.status,
         b.payment_method,
         b.created_at,
