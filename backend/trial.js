@@ -26,6 +26,7 @@ import { baseDb, pgp, dbUrl } from './db/db.js';
 import { bacaToken } from './routes/pesan.js';
 import { buatAuth } from './auth.js';
 import { currentTenant, tenantStore } from './lib/tenant.js';
+import { siapkanPembayaran, pasangRutePembayaran } from './pembayaran.js';
 
 const num = (v, d) => (v && Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
 const TRIAL_MINUTES = num(process.env.TRIAL_MINUTES, 7 * 24 * 60);
@@ -140,6 +141,7 @@ async function siapkanRegistry() {
             PRIMARY KEY (schema_name, user_id)
         )`);
     await baseDb.none(`CREATE UNIQUE INDEX IF NOT EXISTS trial_registry_email_key ON trial_registry (lower(email)) WHERE email IS NOT NULL`);
+    await siapkanPembayaran();
 }
 
 const cacheAktif = new Map(); // schema -> Date habis
@@ -519,8 +521,10 @@ async function saya(req, res) {
             const sesi = await tenantFor(schema).auth.api.getSession({ headers: fromNodeHeaders(req.headers) }).catch(() => null);
             perluSambutan = String(sesi?.user?.email || '').toLowerCase() === String(row.email).toLowerCase();
         }
+        // Status pembayaran terakhir (untuk chip "Menunggu konfirmasi"); tabel belum ada -> abaikan
+        const bayar = await baseDb.oneOrNone(`SELECT status FROM trial_pembayaran WHERE schema_name = $1 ORDER BY dibuat_at DESC LIMIT 1`, [schema]).catch(() => null);
         return res.json({
-            trial: true, namaUsaha: row.nama_usaha, expiresAt: row.expires_at.toISOString(), sisaHari, totalHari: Math.round(TRIAL_MINUTES / 1440),
+            trial: true, pembayaran: bayar?.status ?? null, namaUsaha: row.nama_usaha, expiresAt: row.expires_at.toISOString(), sisaHari, totalHari: Math.round(TRIAL_MINUTES / 1440),
             paket: row.paket, admin: ADMIN_EMAILS.includes(String(row.email || '').toLowerCase()), perluSambutan,
         });
     } catch (err) {
@@ -748,6 +752,7 @@ export function setupTrial(app) {
     app.post('/trial/tur', json, simpanTur);
     app.get('/trial/admin/daftar', adminDaftar);
     app.post('/trial/admin/ubah', json, adminUbah);
+    pasangRutePembayaran(app, { bacaCookie, tenantFor, fromNodeHeaders, pemilik, hapusCache: (id) => cacheAktif.delete(id) });
     app.post('/trial/start', json, mulai);
     app.post('/trial/login', json, loginLanding);
     app.post('/trial/pintu', express.urlencoded({ extended: false, limit: '2kb' }), pintu);
