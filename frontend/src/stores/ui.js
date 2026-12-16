@@ -5,6 +5,7 @@ import { ref } from "vue";
 export const useUiStore = defineStore("ui", () => {
   const toasts = ref([]);
   const user = ref(null);
+  const memberAktif = ref(true); // fitur member: mengikuti paket toko (lihat AppShell)
   let seq = 0;
 
   function toast(message, tone = "default") {
@@ -15,5 +16,5 @@ export const useUiStore = defineStore("ui", () => {
     }, 3500);
   }
 
-  return { toasts, toast, user };
+  return { toasts, toast, user, memberAktif };
 });
