@@ -100,12 +100,12 @@ async function openCustomer() {
   }
 }
 
-async function saveCustomer({ name, telp, type }) {
+async function saveCustomer({ name, telp, type, isMember }) {
   customerSaving.value = true;
   customerError.value = "";
   try {
-    const json = await api("/customers", { method: "POST", body: { name, telp, type } });
-    order.setCustomer(json.data ?? { name, telp, type });
+    const json = await api("/customers", { method: "POST", body: { name, telp, type, isMember } });
+    order.setCustomer(json.data ?? { name, telp, type, is_member: Boolean(isMember) });
     showCustomer.value = false;
   } catch (e) {
     customerError.value = e.message;
@@ -417,6 +417,10 @@ function goPay() {
         <dl class="tabular grid grid-cols-[1fr_auto] gap-y-1.5 text-[15px]">
           <dt class="text-muted-foreground">Subtotal</dt>
           <dd class="text-right">{{ formatRp(order.subtotal) }}</dd>
+          <template v-if="order.discount > 0">
+            <dt class="text-muted-foreground">Diskon member ({{ order.memberPct }}%)</dt>
+            <dd class="text-right text-emerald-700">−{{ formatRp(order.discount) }}</dd>
+          </template>
           <dt class="text-muted-foreground">Pajak / biaya</dt>
           <dd class="text-right">{{ formatRp(order.tax) }}</dd>
           <dt class="mt-2 self-end text-xl font-semibold">Total</dt>
@@ -470,6 +474,7 @@ function goPay() {
     <CustomerPopup
       v-model:open="showCustomer"
       :customers="customers"
+      :member-aktif="ui.memberAktif"
       :loading="customersLoading"
       :saving="customerSaving"
       :error="customerError"
