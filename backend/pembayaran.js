@@ -10,7 +10,7 @@ import { baseDb } from './db/db.js';
 // Harga di satu tempat: layar dan catatan pembayaran selalu memakai angka ini.
 export const PAKET = {
     pos: { nama: 'Ravage POS', bulanan: 199_000, tahunan: 1_990_000, tersedia: true },
-    member: { nama: 'Ravage POS + Membership', bulanan: 349_000, tahunan: 3_490_000, tersedia: false }, // aktif setelah tahap B2
+    member: { nama: 'Ravage POS + Membership', bulanan: 349_000, tahunan: 3_490_000, tersedia: true },
 };
 const HARI = { bulanan: 30, tahunan: 365 };
 const BUKTI_MAKS = 2 * 1024 * 1024;
@@ -136,14 +136,14 @@ export function pasangRutePembayaran(app, deps) {
             const hasil = await baseDb.tx(async (t) => {
                 const p = await t.oneOrNone(
                     `UPDATE trial_pembayaran SET status = $2, alasan = $3, diputus_at = now() WHERE id = $1 AND status = 'menunggu'
-                     RETURNING id, schema_name, periode, status`, [id, aksi === 'terima' ? 'diterima' : 'ditolak', aksi === 'tolak' ? alasan : null]);
+                     RETURNING id, schema_name, paket, periode, status`, [id, aksi === 'terima' ? 'diterima' : 'ditolak', aksi === 'tolak' ? alasan : null]);
                 if (!p) return null;
                 if (aksi === 'terima') {
                     const r = await t.oneOrNone(
-                        `UPDATE trial_registry SET status = 'active', paket = 'langganan',
+                        `UPDATE trial_registry SET status = 'active', paket = 'langganan', tier = $3,
                                 expires_at = GREATEST(expires_at, now()) + make_interval(days => $2::int)
                           WHERE schema_name = $1 AND email IS NOT NULL AND status IN ('active', 'expired') AND expires_at IS NOT NULL
-                      RETURNING expires_at`, [p.schema_name, HARI[p.periode]]);
+                      RETURNING expires_at`, [p.schema_name, HARI[p.periode], p.paket]);
                     if (!r) throw Object.assign(new Error('toko hilang'), { kode: 'TOKO' });
                     p.habis = r.expires_at;
                 }
