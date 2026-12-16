@@ -12,6 +12,7 @@ import ShiftPopup from "@/components/ShiftPopup.vue";
 import ToastHost from "@/components/ToastHost.vue";
 import Sambutan from "@/components/Sambutan.vue";
 import TurFitur from "@/components/TurFitur.vue";
+import PilihPaketSheet from "@/components/PilihPaketSheet.vue";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -116,6 +117,8 @@ const aktifSampai = computed(() =>
     ? new Date(trial.value.expiresAt).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })
     : "",
 );
+const menunggu = computed(() => trial.value?.pembayaran === "menunggu");
+const lembarPaket = ref(false);
 const linkLangganan = computed(() => {
   const pesan = `Halo Ravage Works, saya ingin berlangganan Ravage POS untuk ${trial.value?.namaUsaha ?? "usaha saya"} (${props.user.email ?? ""}).`;
   return `https://wa.me/6287787066513?text=${encodeURIComponent(pesan)}`;
@@ -218,19 +221,18 @@ async function confirmLogout() {
         <span v-if="berlangganan" class="hidden text-[14px] text-muted-foreground lg:inline">
           Langganan aktif · s.d. {{ aktifSampai }}
         </span>
-        <a
+        <button
           v-else-if="trial"
+          type="button"
           data-tour="langganan"
-          :href="linkLangganan"
-          target="_blank"
-          rel="noopener"
-          :title="`Masa coba ${sisaWaktu}. Ketuk untuk berlangganan.`"
+          :title="menunggu ? 'Bukti transfer sedang kami periksa.' : `Masa coba ${sisaWaktu}. Ketuk untuk melihat paket.`"
           class="flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold tabular-nums outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/40"
-          :class="hampirHabis ? 'bg-amber-50 text-amber-800 hover:bg-amber-100' : 'bg-primary/10 text-primary hover:bg-primary/15'"
+          :class="hampirHabis || menunggu ? 'bg-amber-50 text-amber-800 hover:bg-amber-100' : 'bg-primary/10 text-primary hover:bg-primary/15'"
+          @click="lembarPaket = true"
         >
-          <span class="size-1.5 rounded-full" :class="hampirHabis ? 'bg-amber-500' : 'bg-primary'" aria-hidden="true" />
-          {{ labelTrial }}
-        </a>
+          <span class="size-1.5 rounded-full" :class="hampirHabis || menunggu ? 'bg-amber-500' : 'bg-primary'" aria-hidden="true" />
+          {{ menunggu ? "Menunggu konfirmasi" : labelTrial }}
+        </button>
         <span v-else-if="trialDicek" class="hidden text-[15px] font-medium lg:inline">{{ outletName }}</span>
         <DropdownMenu>
           <DropdownMenuTrigger
@@ -280,6 +282,15 @@ async function confirmLogout() {
     <Sambutan v-if="sambutan && trial" :nama-usaha="trial.namaUsaha" :total-hari="trial.totalHari" @selesai="sambutanSelesai" />
 
     <TurFitur ref="tur" :user-id="user.id" :ditahan="sambutan || showShift" />
+
+    <PilihPaketSheet
+      v-if="trial && !berlangganan"
+      v-model:open="lembarPaket"
+      :sisa-hari="sisaHari"
+      :total-hari="trial.totalHari"
+      :wa-link="linkLangganan"
+      @terkirim="trial = { ...trial, pembayaran: 'menunggu' }"
+    />
 
     <ToastHost />
   </div>
