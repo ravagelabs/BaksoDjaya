@@ -51,7 +51,7 @@ const TEMPLATE_SIAP = ['resto'];
 const SITUS_URL = (process.env.SITUS_URL || 'https://ravageworks.com').replace(/\/$/, '');
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
-const SQL_SKEMA = ['db/init/01-better-auth.sql', 'db/init/02-schema.sql', 'db/migrations/001_redesign.sql']
+const SQL_SKEMA = ['db/init/01-better-auth.sql', 'db/init/02-schema.sql', 'db/migrations/001_redesign.sql', 'db/migrations/002_member.sql']
     .map((f) => new pgp.QueryFile(path.join(ROOT, f), { minify: false }));
 
 // Pilihan umum F&B (bukan khusus bakso) untuk toko coba. Diisi hanya kalau tabel modifier masih kosong,
@@ -82,6 +82,13 @@ const assertSchema = (s) => { if (!SCHEMA_RE.test(s)) throw new Error(`Nama sche
 
 // ---------- koneksi per schema ----------
 const tenants = new Map(); // schema -> { schema, db, auth, handler, pool, lastUsed }
+// Toko yang dibuat sebelum migrasi member: tambahkan kolomnya sekali per proses (idempotent, hanya menambah)
+const sudahNaik = new Set();
+async function naikkanSkema(schema) {
+    if (sudahNaik.has(schema)) return;
+    await tenantFor(schema).db.none(SQL_SKEMA[SQL_SKEMA.length - 1]);
+    sudahNaik.add(schema);
+}
 function tenantFor(schema) {
     assertSchema(schema);
     let t = tenants.get(schema);
@@ -130,6 +137,8 @@ async function siapkanRegistry() {
     // Layar sambutan: NULL = pemilik belum melewatinya. Disimpan di server karena penanda di URL
     // (?baru=1) hilang kalau halaman dimuat ulang atau login Google kembali lewat tab lain.
     await baseDb.none(`ALTER TABLE trial_registry ADD COLUMN IF NOT EXISTS sambutan_at timestamptz`);
+    // Isi paket langganan: 'member' (POS + Membership) atau 'pos'. Masa coba memakai semua fitur.
+    await baseDb.none(`ALTER TABLE trial_registry ADD COLUMN IF NOT EXISTS tier text NOT NULL DEFAULT 'member'`);
     await baseDb.none(`UPDATE trial_registry SET sambutan_at = COALESCE(claimed_at, created_at)
                         WHERE sambutan_at IS NULL AND email IS NOT NULL AND COALESCE(claimed_at, created_at) < '2026-12-10T15:00:00Z'`);
     // Versi tur fitur terakhir yang sudah dilihat tiap pengguna (pemilik maupun karyawan)
@@ -319,13 +328,17 @@ async function middlewareTenant(req, res, next) {
             if (!exp || exp.getTime() <= Date.now()) return res.status(410).json({ error: 'Toko ini sedang tidak menerima pesanan online.' });
             const row = await baseDb.oneOrNone('SELECT nama_usaha FROM trial_registry WHERE schema_name = $1', [isi.toko]);
             req.namaToko = row?.nama_usaha || null;
+            await naikkanSkema(isi.toko);
             return tenantStore.run(tenantFor(isi.toko), next);
         }
         const schema = bacaCookie(req);
         const butuh = RUTE_DATA.test(req.path);
         if (schema) {
             const exp = await masaAktif(schema);
-            if (exp && exp.getTime() > Date.now()) return tenantStore.run(tenantFor(schema), next);
+            if (exp && exp.getTime() > Date.now()) {
+                await naikkanSkema(schema);
+                return tenantStore.run(tenantFor(schema), next);
+            }
             hapusCookie(res);
             if (butuh) return res.status(401).json({ error: habisMsg, trialExpired: true });
             return next();
@@ -512,7 +525,7 @@ async function selesaiGoogle(req, res) {
 async function saya(req, res) {
     try {
         const schema = bacaCookie(req);
-        const row = schema ? await baseDb.oneOrNone(`SELECT nama_usaha, expires_at, paket, email, sambutan_at FROM trial_registry WHERE schema_name = $1 AND status = 'active'`, [schema]) : null;
+        const row = schema ? await baseDb.oneOrNone(`SELECT nama_usaha, expires_at, paket, tier, email, sambutan_at FROM trial_registry WHERE schema_name = $1 AND status = 'active'`, [schema]) : null;
         if (!row?.expires_at) return res.json({ trial: false });
         const sisaHari = Math.max(0, Math.ceil((row.expires_at.getTime() - Date.now()) / 86400_000));
         // Sambutan hanya untuk pemilik toko, bukan karyawannya
@@ -525,7 +538,7 @@ async function saya(req, res) {
         const bayar = await baseDb.oneOrNone(`SELECT status FROM trial_pembayaran WHERE schema_name = $1 ORDER BY dibuat_at DESC LIMIT 1`, [schema]).catch(() => null);
         return res.json({
             trial: true, pembayaran: bayar?.status ?? null, namaUsaha: row.nama_usaha, expiresAt: row.expires_at.toISOString(), sisaHari, totalHari: Math.round(TRIAL_MINUTES / 1440),
-            paket: row.paket, admin: ADMIN_EMAILS.includes(String(row.email || '').toLowerCase()), perluSambutan,
+            paket: row.paket, member: row.tier === 'member', admin: ADMIN_EMAILS.includes(String(row.email || '').toLowerCase()), perluSambutan,
         });
     } catch (err) {
         console.error('[trial] saya:', err);
