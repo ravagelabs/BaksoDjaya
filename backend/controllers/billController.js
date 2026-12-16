@@ -34,7 +34,8 @@ const buildInsertItemsQuery = (billId, billItems) => {
 };
 
 // Field header bill yang dikirim dari kasir, dengan nilai aman
-const normalizeHeader = ({ customerId, employeeId, grandTotal, tableId, orderType, guests, note }) => ({
+const normalizeHeader = ({ customerId, employeeId, grandTotal, tableId, orderType, guests, note, discount }) => ({
+    discount: Number.isInteger(discount) && discount > 0 ? discount : 0,
     customerId: customerId || null,
     employeeId,
     grandTotal,
@@ -48,6 +49,7 @@ const BILL_SELECT = `
     SELECT
         b.id AS "billId",
         b.grand_total::float AS grand_total,
+        b.discount::float AS discount,
         b.employee_id,
         b.customer_id,
         u.name AS employee_name,
@@ -148,14 +150,14 @@ export const addBill = async (fields, billItems, { sendToKitchen = false } = {})
     return await db.tx(async (t) => {
         const insertBillQuery = `
             INSERT INTO bill (customer_id, employee_id, grand_total, status, payment_method,
-                              table_id, order_type, guests, note)
-            VALUES ($1, $2, $3, 'pending', NULL, $4, $5, $6, $7)
+                              table_id, order_type, guests, note, discount)
+            VALUES ($1, $2, $3, 'pending', NULL, $4, $5, $6, $7, $8)
             RETURNING id, customer_id, employee_id, grand_total, status, payment_method, created_at,
                       table_id, order_type, guests, note, kitchen_status;
         `;
 
         const bill = await t.one(insertBillQuery, [
-            h.customerId, h.employeeId, h.grandTotal, h.tableId, h.orderType, h.guests, h.note,
+            h.customerId, h.employeeId, h.grandTotal, h.tableId, h.orderType, h.guests, h.note, h.discount,
         ]);
 
         const createdItems = await t.any(
@@ -193,14 +195,15 @@ export const saveBill = async (billId, fields, billItems, { sendToKitchen = fals
                 table_id = $4,
                 order_type = $5,
                 guests = $6,
-                note = $7
+                note = $7,
+                discount = $9
             WHERE id = $8 AND status = 'pending'
             RETURNING id, customer_id, employee_id, grand_total, status, payment_method, created_at,
                       table_id, order_type, guests, note, kitchen_status;
         `;
 
         const bill = await t.oneOrNone(updateBillQuery, [
-            h.customerId, h.employeeId, h.grandTotal, h.tableId, h.orderType, h.guests, h.note, billId,
+            h.customerId, h.employeeId, h.grandTotal, h.tableId, h.orderType, h.guests, h.note, billId, h.discount,
         ]);
 
         if (!bill) {
@@ -250,6 +253,7 @@ export const finalizeBill = async (billId, fields, paymentMethod, billItems) => 
                 order_type = $6,
                 guests = $7,
                 note = $8,
+                discount = $10,
                 paid_at = now(),
                 kitchen_status = COALESCE(kitchen_status, 'new'),
                 sent_to_kitchen_at = COALESCE(sent_to_kitchen_at, now())
@@ -267,7 +271,8 @@ export const finalizeBill = async (billId, fields, paymentMethod, billItems) => 
             h.orderType,
             h.guests,
             h.note,
-            billId
+            billId,
+            h.discount
         ]);
 
         if (!finalizedBill) {
