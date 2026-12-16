@@ -59,6 +59,17 @@ app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '30d', immutable: true 
 
 // Hanya di deployment demo "Coba gratis" (lihat trial.js). POS live tidak menyetel TRIAL_MODE.
 if (trialMode) setupTrial(app);
+else {
+    // POS live: kolom member ditambahkan otomatis (idempotent, hanya menambah) supaya kode baru tidak menabrak skema lama
+    void import('./db/db.js').then(async ({ baseDb, pgp }) => {
+        try {
+            const f = new pgp.QueryFile(path.join(__dirname, 'db/migrations/002_member.sql'), { minify: false });
+            await baseDb.none(f);
+        } catch (err) {
+            console.error('[migrasi] 002_member gagal:', err);
+        }
+    });
+}
 
 app.all('/api/auth/*splat', toNodeHandler(auth));
 
