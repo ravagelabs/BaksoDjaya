@@ -47,7 +47,10 @@ const NAV = [
   { to: "/laporan", label: "Laporan" },
   { to: "/pengaturan", label: "Pengaturan" },
 ];
-const menu = computed(() => NAV.filter((n) => n.to !== "/member" || ui.memberAktif));
+const menu = computed(() => [
+  ...NAV.filter((n) => n.to !== "/member" || ui.memberAktif),
+  ...(trial.value?.admin ? [{ to: "/admin", label: "Admin" }] : []),
+]);
 
 // ---- Mode coba gratis: nama usaha pendaftar + pengingat sisa hari (di POS live /trial/saya tidak ada) ----
 const outletName = ref(OUTLET_NAME);
