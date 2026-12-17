@@ -1,4 +1,4 @@
-import { rupiah, orderTypeLabel, PAYMENT_LABELS, OUTLET_NAME, optionsText, orderNo } from "@/lib/format";
+import { rupiah, orderTypeLabel, PAYMENT_LABELS, OUTLET_NAME, CATATAN_NOTA, optionsText, orderNo } from "@/lib/format";
 
 // ESC/POS builder: raw printer commands for a 58mm receipt (32 chars per line, Font A)
 export function buildEscposReceipt(bill) {
@@ -73,6 +73,7 @@ export function buildEscposReceipt(bill) {
   if (bill.payment_method) write(row("Bayar", PAYMENT_LABELS[bill.payment_method] ?? bill.payment_method));
   cmd(0x1b, 0x61, 0x01);       // center
   write("Terima kasih!\n");
+  if (CATATAN_NOTA) write(wrap(CATATAN_NOTA));
   cmd(0x1b, 0x64, 0x02);       // ESC d 2  feed 2 lines past the last print
   cmd(0x1d, 0x56, 0x42, 0x00); // GS V B 0  partial cut
 
