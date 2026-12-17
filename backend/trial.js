@@ -263,6 +263,17 @@ async function cariSchema(email) {
 // ---------- pembersihan ----------
 async function bersihkan() {
     try {
+        // Toko milik pemilik Ravage POS (ADMIN_EMAILS) tidak pernah habis: panel /admin dibuka dari toko itu.
+        if (ADMIN_EMAILS.length) {
+            const dibuka = await baseDb.any(`
+                UPDATE trial_registry SET status = 'active', paket = 'langganan', expires_at = now() + interval '10 years'
+                 WHERE lower(email) = ANY($1) AND status IN ('active', 'expired') AND (status = 'expired' OR expires_at < now() + interval '1 year')
+             RETURNING schema_name`, [ADMIN_EMAILS]);
+            for (const { schema_name } of dibuka) {
+                cacheAktif.delete(schema_name);
+                console.log(`[trial] ${schema_name} milik admin dibuka permanen`);
+            }
+        }
         const dikunci = await baseDb.any(`UPDATE trial_registry SET status = 'expired' WHERE status = 'active' AND expires_at < now() RETURNING schema_name`);
         for (const { schema_name } of dikunci) {
             cacheAktif.delete(schema_name);
