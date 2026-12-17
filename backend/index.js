@@ -1,3 +1,4 @@
+import { bantuanRouter } from './bantuan.js';
 import 'dotenv/config'
 import express from 'express';
 import cors from 'cors';
@@ -88,6 +89,9 @@ app.use('/shifts', shiftsRouter);
 app.use('/modifiers', modifiersRouter);
 
 app.use('/tables', tablesRouter);
+
+// Tide: asisten di aplikasi (jawab, saran, usulan perubahan)
+app.use('/bantuan', bantuanRouter);
 
 app.use('/expenses', expensesRouter);
 
