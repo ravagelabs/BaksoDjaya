@@ -27,6 +27,11 @@ services:
       TRIAL_MAX_ACTIVE: ${TRIAL_MAX_ACTIVE:-200}
       TRIAL_MAX_PER_IP: ${TRIAL_MAX_PER_IP:-5}
       TRIAL_ADMIN_KEY: ${TRIAL_ADMIN_KEY:-}
+      # Tujuan transfer langganan (diisi di Coolify; kosong -> tombol WhatsApp)
+      BAYAR_BANK: ${BAYAR_BANK:-}
+      BAYAR_ATAS_NAMA: ${BAYAR_ATAS_NAMA:-}
+      BAYAR_NOREK: ${BAYAR_NOREK:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       # Daftar lewat Google. Redirect URI di Google Cloud: ${PROD_URL}/trial/google/callback
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
