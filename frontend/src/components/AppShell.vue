@@ -13,6 +13,10 @@ import ToastHost from "@/components/ToastHost.vue";
 import Sambutan from "@/components/Sambutan.vue";
 import TurFitur from "@/components/TurFitur.vue";
 import PilihPaketSheet from "@/components/PilihPaketSheet.vue";
+import TideAsisten from "@/components/TideAsisten.vue";
+import { terapkanWarna } from "@/lib/tema";
+import { setCatatanNota } from "@/lib/format";
+import { useCatalogStore } from "@/stores/catalog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -59,6 +63,31 @@ const trialDicek = ref(false); // jangan tampilkan nama default sebelum /trial/s
 const sambutan = ref(false); // layar sambutan untuk toko yang baru dibuat
 const tur = ref(null); // komponen tur fitur (untuk "Ulangi tur")
 onMounted(() => order.muatDiskon());
+
+// Tampilan toko yang diatur lewat Tide: warna utama + catatan nota
+const catalog = useCatalogStore();
+onMounted(async () => {
+  try {
+    const t = await api("/bantuan/tampilan");
+    terapkanWarna(t.warna);
+    setCatatanNota(t.catatanNota);
+  } catch {
+    // server lama tanpa /bantuan: pakai bawaan
+  }
+});
+function tideBerubah({ tampilan, namaUsaha, alat }) {
+  if (tampilan) {
+    terapkanWarna(tampilan.warna);
+    setCatatanNota(tampilan.catatanNota);
+  }
+  if (namaUsaha && trial.value) {
+    setOutletName(namaUsaha);
+    outletName.value = namaUsaha;
+    trial.value = { ...trial.value, namaUsaha };
+  }
+  if (alat.some((a) => a.includes("menu"))) catalog.load(true);
+  if (alat.some((a) => a.includes("meja")) && router.currentRoute.value.path === "/meja") router.go(0);
+}
 onMounted(async () => {
   try {
     const info = await api("/trial/saya");
@@ -298,6 +327,8 @@ async function confirmLogout() {
       :wa-link="linkLangganan"
       @terkirim="trial = { ...trial, pembayaran: 'menunggu' }"
     />
+
+    <TideAsisten :nama-user="props.user.name ?? ''" :wa-link="linkLangganan" @berubah="tideBerubah" />
 
     <ToastHost />
   </div>
