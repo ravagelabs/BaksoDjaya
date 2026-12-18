@@ -83,22 +83,22 @@ function duration(from, to) {
 </script>
 
 <template>
-  <div class="h-full overflow-y-auto overscroll-contain px-6 py-5">
+  <div class="h-full overflow-y-auto overscroll-contain px-4 py-5 md:px-8 md:py-7">
     <div class="flex flex-wrap items-baseline gap-3">
-      <h1 class="text-2xl font-bold leading-tight">Pengaturan</h1>
-      <p class="text-sm text-muted-foreground">{{ OUTLET_NAME }} · {{ OUTLET_BRANCH }}</p>
+      <h1 class="text-[22px] font-bold leading-tight tracking-tight md:text-[28px]">Pengaturan</h1>
+      <p class="text-[13px] text-muted-foreground md:text-[14px]">{{ OUTLET_NAME }} · {{ OUTLET_BRANCH }}</p>
     </div>
 
     <!-- Menu -->
     <section class="mt-5">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 class="text-xl font-semibold">Menu</h2>
+          <h2 class="text-[17px] font-semibold md:text-[19px]">Menu</h2>
           <p class="text-sm text-muted-foreground">
             {{ catalog.products.length }} menu · Ketuk kartu untuk mengubah. HPP dipakai untuk estimasi di Laporan.
           </p>
         </div>
-        <Button class="h-12 rounded-xl px-5 text-base" @click="openNew"><Plus /> Tambah menu</Button>
+        <Button class="h-10 rounded-xl px-4 text-[15px] md:h-11" @click="openNew"><Plus /> Tambah menu</Button>
       </div>
 
       <div class="mt-4 flex flex-wrap items-center gap-3">
@@ -109,17 +109,17 @@ function duration(from, to) {
             v-model="query"
             type="search"
             placeholder="Cari menu..."
-            class="h-12 w-full rounded-xl bg-muted pr-4 pl-11 text-base outline-none placeholder:text-muted-foreground focus:ring-3 focus:ring-ring/20"
+            class="h-11 w-full rounded-xl bg-muted pr-4 pl-11 text-[16px] outline-none placeholder:text-muted-foreground focus:ring-3 focus:ring-ring/20"
           />
         </label>
-        <div class="flex gap-2 overflow-x-auto" role="tablist" aria-label="Kategori">
+        <div class="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0" role="tablist" aria-label="Kategori">
           <button
             v-for="c in ['Semua', ...categories]"
             :key="c"
             type="button"
             role="tab"
             :aria-selected="category === c"
-            class="h-12 shrink-0 rounded-full px-5 text-[15px] transition-colors"
+            class="h-9 shrink-0 rounded-full px-3.5 text-[13px] transition-colors md:h-10 md:px-4 md:text-[14px]"
             :class="category === c ? 'bg-primary font-semibold text-primary-foreground' : 'bg-muted text-foreground hover:bg-[#e9e9ec]'"
             @click="category = c"
           >
@@ -131,15 +131,15 @@ function duration(from, to) {
       <p v-if="catalog.loading && !catalog.products.length" class="mt-6 text-[15px] text-muted-foreground">Memuat menu...</p>
       <p v-else-if="catalog.error" class="mt-6 text-[15px] text-destructive">{{ catalog.error }}</p>
 
-      <div v-else class="mt-5 grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-5">
+      <div v-else class="mt-4 grid grid-cols-2 gap-3 md:mt-5 md:grid-cols-[repeat(auto-fill,minmax(220px,1fr))] md:gap-5">
         <!-- Kartu tambah -->
         <button
           type="button"
-          class="flex min-h-72 flex-col items-center justify-center gap-3 rounded-[18px] border-2 border-dashed border-primary/30 text-primary transition-colors hover:border-primary/60 hover:bg-secondary/50"
+          class="flex min-h-40 flex-col items-center justify-center gap-2 rounded-2xl border-2 md:min-h-72 md:gap-3 border-dashed border-primary/30 text-primary transition-colors hover:border-primary/60 hover:bg-secondary/50"
           @click="openNew"
         >
           <span class="flex size-12 items-center justify-center rounded-full bg-secondary"><Plus class="size-6" /></span>
-          <span class="text-base font-semibold">Tambah menu</span>
+          <span class="text-[14px] font-semibold md:text-base">Tambah menu</span>
         </button>
 
         <article
@@ -168,10 +168,10 @@ function duration(from, to) {
                 <Pencil class="size-4" />
               </span>
             </div>
-            <p class="mt-3 px-1.5 text-[17px] font-semibold leading-snug">{{ splitName(p.name).title }}</p>
+            <p class="mt-2 px-1 text-[15px] font-semibold leading-snug md:mt-3 md:px-1.5 md:text-[17px]">{{ splitName(p.name).title }}</p>
             <p v-if="splitName(p.name).detail" class="px-1.5 text-sm text-muted-foreground">{{ splitName(p.name).detail }}</p>
             <p class="mt-1 px-1.5 text-sm text-muted-foreground">{{ p.category || "Tanpa kategori" }}</p>
-            <div class="tabular mt-2 flex items-baseline justify-between px-1.5">
+            <div class="tabular mt-1.5 flex flex-col gap-0.5 px-1 md:mt-2 md:flex-row md:items-baseline md:justify-between md:px-1.5">
               <span class="text-[15px] font-semibold">{{ formatRp(p.price) }}</span>
               <span class="text-xs text-muted-foreground">HPP {{ number.format(p.hpp ?? 0) }} · {{ marginPct(p) }}%</span>
             </div>

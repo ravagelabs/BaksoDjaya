@@ -11,6 +11,7 @@ const props = defineProps({
   loading: { type: Boolean, default: false },
   saving: { type: Boolean, default: false },
   error: { type: String, default: "" },
+  memberAktif: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(["update:open", "saveCustomer", "selectCustomer"]);
@@ -24,6 +25,7 @@ const TYPES = [
 const name = ref("");
 const telp = ref("");
 const type = ref("dine_in");
+const isMember = ref(false);
 
 // Start with an empty form every time the popup opens
 watch(
@@ -33,12 +35,13 @@ watch(
       name.value = "";
       telp.value = "";
       type.value = "dine_in";
+      isMember.value = false;
     }
   }
 );
 
 function submit() {
-  emit("saveCustomer", { name: name.value.trim(), telp: telp.value.trim(), type: type.value });
+  emit("saveCustomer", { name: name.value.trim(), telp: telp.value.trim(), type: type.value, isMember: isMember.value });
 }
 </script>
 
@@ -62,7 +65,7 @@ function submit() {
             class="flex min-h-12 items-center justify-between rounded-xl bg-muted/60 px-4 text-left text-[15px] transition-colors hover:bg-secondary"
             @click="emit('selectCustomer', c)"
           >
-            <span class="font-medium">{{ c.name }}</span>
+            <span class="font-medium">{{ c.name }}<span v-if="c.is_member" class="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-[12px] font-semibold text-primary">Member</span></span>
             <span class="text-xs text-muted-foreground">{{ [c.telp, TYPES.find((t) => t.value === c.type)?.label].filter(Boolean).join(" · ") }}</span>
           </button>
         </div>
@@ -93,6 +96,10 @@ function submit() {
             </button>
           </div>
         </div>
+        <label v-if="memberAktif" class="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-4 text-[15px]">
+          <input v-model="isMember" type="checkbox" class="size-5 accent-[var(--primary)]" />
+          Daftarkan sebagai member (diskon otomatis)
+        </label>
         <p v-if="error" class="text-sm text-destructive">{{ error }}</p>
         <Button type="submit" class="h-12 rounded-xl text-base" :disabled="saving">{{ saving ? "Menyimpan..." : "Simpan pelanggan" }}</Button>
       </form>

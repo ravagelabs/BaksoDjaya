@@ -1,4 +1,4 @@
-import { rupiah, orderTypeLabel, PAYMENT_LABELS, OUTLET_NAME, optionsText, orderNo } from "@/lib/format";
+import { rupiah, orderTypeLabel, PAYMENT_LABELS, OUTLET_NAME, CATATAN_NOTA, optionsText, orderNo } from "@/lib/format";
 
 // ESC/POS builder: raw printer commands for a 58mm receipt (32 chars per line, Font A)
 export function buildEscposReceipt(bill) {
@@ -63,20 +63,92 @@ export function buildEscposReceipt(bill) {
   }
 
   write(line());
+  if (bill.discount > 0) {
+    write(row("Subtotal", rupiah.format(bill.grand_total + bill.discount)));
+    write(row("Diskon member", `-${rupiah.format(bill.discount)}`));
+  }
   cmd(0x1b, 0x45, 0x01);       // bold on
   write(row("TOTAL", rupiah.format(bill.grand_total)));
   cmd(0x1b, 0x45, 0x00);       // bold off
   if (bill.payment_method) write(row("Bayar", PAYMENT_LABELS[bill.payment_method] ?? bill.payment_method));
   cmd(0x1b, 0x61, 0x01);       // center
   write("Terima kasih!\n");
+  if (CATATAN_NOTA) write(wrap(CATATAN_NOTA));
   cmd(0x1b, 0x64, 0x02);       // ESC d 2  feed 2 lines past the last print
   cmd(0x1d, 0x56, 0x42, 0x00); // GS V B 0  partial cut
 
   return new Uint8Array(bytes);
 }
 
+// Di luar Android (Mac, iPad, Windows) RawBT tidak ada: ubah byte ESC/POS jadi halaman 58mm
+// (lebar ikut kertas: 58 mm, 80 mm, atau label 100 mm) lalu buka dialog cetak browser, jadi bisa ke printer thermal/printer apa pun yang terpasang.
+function printViaBrowser(bytes) {
+  const lines = [];
+  let line = { align: "left", parts: [] };
+  let bold = false, big = false, buf = [];
+  const dec = new TextDecoder();
+  const flush = () => {
+    if (buf.length) line.parts.push({ text: dec.decode(new Uint8Array(buf)), bold, big });
+    buf = [];
+  };
+  for (let i = 0; i < bytes.length; i++) {
+    const b = bytes[i];
+    if (b === 0x1b || b === 0x1d) {
+      flush();
+      const c = bytes[i + 1];
+      if (b === 0x1b && c === 0x61) { line.align = ["left", "center", "right"][bytes[i + 2]] || "left"; i += 2; }
+      else if (b === 0x1b && c === 0x45) { bold = bytes[i + 2] === 1; i += 2; }
+      else if (b === 0x1d && c === 0x21) { big = bytes[i + 2] !== 0; i += 2; }
+      else if (b === 0x1d && c === 0x56) { i += 3; }
+      else if (b === 0x1b && c === 0x64) { i += 2; }
+      else i += 1; // ESC @ dan lainnya
+      continue;
+    }
+    if (b === 0x0a) {
+      flush();
+      lines.push(line);
+      line = { align: line.align, parts: [] };
+      continue;
+    }
+    buf.push(b);
+  }
+  flush();
+  if (line.parts.length) lines.push(line);
+
+  const esc = (t) => t.replace(/[&<>]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[ch]);
+  const body = lines
+    .map((l) => `<div style="text-align:${l.align}">${l.parts
+      .map((p) => `<span style="${p.bold ? "font-weight:700;" : ""}${p.big ? "font-size:20px;" : ""}">${esc(p.text)}</span>`)
+      .join("") || "&nbsp;"}</div>`)
+    .join("");
+  const html = `<!doctype html><html><head><meta charset="utf-8"><style>
+    @page { margin: 3mm; }
+    body { margin: 0 auto; width: 100%; max-width: 76mm; font: 12px/1.35 ui-monospace, Menlo, Consolas, monospace; white-space: pre; color: #000; }
+    .logo { display: block; margin: 0 auto 6px; height: 34px; width: auto; filter: grayscale(1) contrast(2); }
+  </style></head><body><img class="logo" src="${window.location.origin}/brand/ravage-pos-light.png" alt="Ravage POS">${body}</body></html>`;
+
+  const frame = document.createElement("iframe");
+  frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+  document.body.appendChild(frame);
+  frame.contentDocument.open();
+  frame.contentDocument.write(html);
+  frame.contentDocument.close();
+  // Tunggu logo termuat dulu supaya ikut tercetak (paling lama 1,5 detik)
+  const cetak = () => {
+    frame.contentWindow.focus();
+    frame.contentWindow.print();
+    setTimeout(() => frame.remove(), 1000);
+  };
+  const logo = frame.contentDocument.querySelector(".logo");
+  if (logo && !logo.complete) {
+    const t = setTimeout(cetak, 1500);
+    logo.onload = logo.onerror = () => { clearTimeout(t); cetak(); };
+  } else setTimeout(cetak, 50);
+}
+
 // Hands the ESC/POS bytes to RawBT, which sends them to the USB printer
 export function openInRawBT(bytes) {
+  if (!/Android/i.test(navigator.userAgent)) return printViaBrowser(bytes);
   let binary = "";
   for (const b of bytes) binary += String.fromCharCode(b);
   const b64 = btoa(binary);

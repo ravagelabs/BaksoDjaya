@@ -20,10 +20,22 @@ export const useOrderStore = defineStore("order", () => {
   const saving = ref(false);
 
   const subtotal = computed(() => lines.value.reduce((sum, l) => sum + l.price * l.qty, 0));
+  const memberPct = ref(10); // persen diskon member, dimuat dari server (muatDiskon)
+  const discount = computed(() =>
+    customer.value?.is_member ? Math.round((subtotal.value * memberPct.value) / 100) : 0,
+  );
   const tax = computed(() => 0); // Pajak / biaya mengikuti pengaturan outlet; belum ada pengaturannya
-  const total = computed(() => subtotal.value + tax.value);
+  const total = computed(() => subtotal.value - discount.value + tax.value);
   const itemCount = computed(() => lines.value.reduce((sum, l) => sum + l.qty, 0));
   const isEmpty = computed(() => lines.value.length === 0);
+
+  async function muatDiskon() {
+    try {
+      memberPct.value = (await api("/customers/member/diskon")).data.pct;
+    } catch {
+      // pakai nilai bawaan
+    }
+  }
 
   function touch() {
     dirty.value = true;
@@ -125,7 +137,7 @@ export const useOrderStore = defineStore("order", () => {
     }
     lines.value = [...merged.values()];
     customer.value = bill.customer_id
-      ? { id: bill.customer_id, name: bill.customer_name, type: bill.customer_type }
+      ? { id: bill.customer_id, name: bill.customer_name, type: bill.customer_type, is_member: Boolean(bill.customer_is_member) }
       : null;
     table.value = bill.table_id ? { id: bill.table_id, code: bill.table_code } : null;
     orderType.value = bill.order_type ?? "dine_in";
@@ -147,6 +159,7 @@ export const useOrderStore = defineStore("order", () => {
       customerId: customer.value?.id ?? null,
       employeeId,
       grandTotal: total.value,
+      discount: discount.value,
       tableId: table.value?.id ?? null,
       orderType: orderType.value,
       guests: guests.value,
@@ -172,6 +185,7 @@ export const useOrderStore = defineStore("order", () => {
       customer_name: customer.value?.name ?? null,
       note: note.value || null,
       grand_total: total.value,
+      discount: discount.value,
       created_at: new Date().toISOString(),
       billItems: lines.value.map((l, idx) => ({
         id: idx,
@@ -211,6 +225,9 @@ export const useOrderStore = defineStore("order", () => {
     billId,
     lines,
     customer,
+    memberPct,
+    discount,
+    muatDiskon,
     table,
     orderType,
     guests,

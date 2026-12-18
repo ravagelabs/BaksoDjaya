@@ -48,6 +48,9 @@ const emit = defineEmits(["update:open", "printBill"]);
           </li>
         </ul>
 
+        <p v-if="bill.discount > 0" class="tabular flex justify-between text-[15px] text-emerald-700">
+          <span>Diskon member</span><span>−{{ formatRp(bill.discount) }}</span>
+        </p>
         <div class="flex items-end justify-between">
           <span class="text-muted-foreground">
             Total<template v-if="bill.payment_method"> · {{ PAYMENT_LABELS[bill.payment_method] }}</template>

@@ -76,20 +76,20 @@ function openSlip(b) {
 </script>
 
 <template>
-  <div class="h-full overflow-y-auto overscroll-contain px-8 py-7">
-    <div class="flex flex-wrap items-start justify-between gap-4">
+  <div class="h-full overflow-y-auto overscroll-contain px-4 py-5 md:px-8 md:py-7">
+    <div class="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h1 class="text-[32px] font-bold leading-tight">Transaksi</h1>
-        <p class="mt-1 text-[15px] text-muted-foreground">{{ longDate() }}</p>
+        <h1 class="text-[22px] font-bold leading-tight tracking-tight md:text-[28px]">Transaksi</h1>
+        <p class="mt-1 text-[13px] text-muted-foreground md:text-[14px]">{{ longDate() }}</p>
       </div>
-      <div class="flex rounded-xl bg-muted p-1" role="tablist">
+      <div class="flex w-full rounded-xl bg-muted p-[3px] sm:w-auto" role="tablist">
         <button
           v-for="t in [{ v: 'pending', l: 'Pesanan terbuka' }, { v: 'paid', l: 'Selesai hari ini' }]"
           :key="t.v"
           type="button"
           role="tab"
           :aria-selected="tab === t.v"
-          class="h-11 rounded-lg px-5 text-[15px] font-medium transition-colors"
+          class="h-9 flex-1 rounded-[9px] px-4 text-[13px] font-medium transition-colors sm:flex-none md:h-10 md:text-[14px]"
           :class="tab === t.v ? 'bg-card font-semibold shadow-xs' : 'text-muted-foreground hover:text-foreground'"
           @click="tab = t.v"
         >

@@ -203,3 +203,7 @@
     }
   }
 }
+/* Cetak QR meja: jangan kunci tinggi halaman, supaya semua kartu ikut tercetak */
+@media print {
+  html.app-locked, html.app-locked body { height: auto !important; overflow: visible !important; }
+}
