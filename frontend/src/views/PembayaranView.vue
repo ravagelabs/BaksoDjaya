@@ -101,7 +101,9 @@ async function confirm() {
     if (hadNumber || takeaway) openPrint();
     else showNumber.value = true;
   } catch (e) {
-    error.value = e.message;
+    error.value = e.noResponse
+      ? "Koneksi ke server terputus. Tekan Konfirmasi pembayaran sekali lagi. Pembayaran tidak akan tercatat dua kali."
+      : e.message;
   }
 }
 
@@ -260,7 +262,7 @@ function closePrint(open) {
           </div>
         </div>
 
-        <p v-if="error" class="mt-4 text-sm text-destructive">{{ error }}</p>
+        <p v-if="error" role="alert" class="mt-4 rounded-xl bg-warning-soft px-4 py-3 text-base font-semibold text-destructive">{{ error }}</p>
 
         <Button class="mt-5 h-13 justify-start rounded-xl px-5 text-base font-semibold" :disabled="!canConfirm" @click="confirm">
           {{ order.saving ? "Memproses..." : "Konfirmasi pembayaran" }}

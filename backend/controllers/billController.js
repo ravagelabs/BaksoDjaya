@@ -177,7 +177,7 @@ const SEND_TO_KITCHEN_SQL = `
     WHERE id = $1 AND kitchen_status IS NULL;
 `;
 
-export const addBill = async (fields, billItems, { sendToKitchen = false } = {}) => {
+export const addBill = async (fields, billItems, { sendToKitchen = false, clientKey = null, conn = db } = {}) => {
     const h = normalizeHeader(fields);
 
     if (!h.employeeId || h.grandTotal === undefined) {
@@ -188,17 +188,17 @@ export const addBill = async (fields, billItems, { sendToKitchen = false } = {})
         throw new Error('billItems must be a non-empty array.');
     }
 
-    return await db.tx(async (t) => {
+    return await conn.tx(async (t) => {
         const insertBillQuery = `
             INSERT INTO bill (customer_id, employee_id, grand_total, status, payment_method,
-                              table_id, order_type, guests, note)
-            VALUES ($1, $2, $3, 'pending', NULL, $4, $5, $6, $7)
+                              table_id, order_type, guests, note, client_key)
+            VALUES ($1, $2, $3, 'pending', NULL, $4, $5, $6, $7, $8)
             RETURNING id, customer_id, employee_id, grand_total, status, payment_method, created_at,
                       table_id, order_type, guests, note, kitchen_status;
         `;
 
         const bill = await t.one(insertBillQuery, [
-            h.customerId, h.employeeId, h.grandTotal, h.tableId, h.orderType, h.guests, h.note,
+            h.customerId, h.employeeId, h.grandTotal, h.tableId, h.orderType, h.guests, h.note, clientKey,
         ]);
 
         const createdItems = await t.any(
@@ -215,7 +215,7 @@ export const addBill = async (fields, billItems, { sendToKitchen = false } = {})
     });
 };
 
-export const saveBill = async (billId, fields, billItems, { sendToKitchen = false } = {}) => {
+export const saveBill = async (billId, fields, billItems, { sendToKitchen = false, conn = db } = {}) => {
     if (!billId) {
         throw new Error('billId is required.');
     }
@@ -226,7 +226,7 @@ export const saveBill = async (billId, fields, billItems, { sendToKitchen = fals
 
     const h = normalizeHeader(fields);
 
-    return await db.tx(async (t) => {
+    return await conn.tx(async (t) => {
         // Update bill header only if it is still pending
         const updateBillQuery = `
             UPDATE bill
@@ -268,14 +268,14 @@ export const saveBill = async (billId, fields, billItems, { sendToKitchen = fals
     });
 };
 
-export const finalizeBill = async (billId, fields, paymentMethod, billItems) => {
+export const finalizeBill = async (billId, fields, paymentMethod, billItems, { conn = db } = {}) => {
     if (!billId || !paymentMethod) {
         throw new Error('billId and paymentMethod are required to finalize a bill.');
     }
 
     const h = normalizeHeader(fields);
 
-    return await db.tx(async (t) => {
+    return await conn.tx(async (t) => {
         if (Array.isArray(billItems) && billItems.length > 0) {
             await t.none(`DELETE FROM bill_item WHERE bill_id = $1;`, [billId]);
             await t.none(buildInsertItemsQuery(billId, billItems));
@@ -329,6 +329,74 @@ export const finalizeBill = async (billId, fields, paymentMethod, billItems) => 
             ...finalizedBill,
             items
         };
+    });
+};
+
+// ---- Anti nota dobel ----
+// Kasir mengirim clientKey yang sama selama pesanannya masih sama. Kalau balasan pertama tidak sampai
+// (internet putus) dan tombol ditekan lagi, server mengembalikan nota yang sudah ada, bukan membuat yang baru.
+const UUID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+export const cleanClientKey = (v) => (typeof v === 'string' && UUID_RE.test(v) ? v.toLowerCase() : null);
+
+const itemsSignature = (items) =>
+    normalizeItems(items)
+        .map((i) => JSON.stringify([
+            Number(i.product_id), Number(i.qty), Number(i.price), i.note, i.discount_pct,
+            i.options.map((o) => [o.group ?? null, o.name ?? null]),
+        ]))
+        .sort()
+        .join('\n');
+
+const conflict = (message) => Object.assign(new Error(message), { status: 409 });
+
+const lockBill = (t, { billId, clientKey }) =>
+    billId
+        ? t.oneOrNone('SELECT id, status, payment_method, grand_total::float AS grand_total FROM bill WHERE id = $1 FOR UPDATE;', [billId])
+        : t.oneOrNone('SELECT id, status, payment_method, grand_total::float AS grand_total FROM bill WHERE client_key = $1 FOR UPDATE;', [clientKey]);
+
+// Permintaan dengan kunci sama antre satu per satu, jadi dua ketukan bersamaan pun aman
+const lockKey = (t, clientKey) =>
+    t.one('SELECT pg_advisory_xact_lock(hashtextextended($1, 0)) IS NULL AS ok;', [clientKey]);
+
+const alreadyDone = (bill) =>
+    conflict(
+        bill.status === 'paid'
+            ? `Pesanan ini sudah tersimpan lunas sebagai nota ${bill.id}. Cek menu Transaksi. Untuk pesanan baru, kosongkan kasir dulu.`
+            : `Nota ${bill.id} untuk pesanan ini sudah dibatalkan. Kosongkan kasir, lalu buat pesanan baru.`
+    );
+
+// Bayar satu pesanan tepat satu kali. replayed = true kalau nota ini sudah lunas dari permintaan sebelumnya.
+export const payBill = async ({ billId, clientKey, fields, paymentMethod, billItems }) =>
+    db.tx(async (t) => {
+        if (!billId && clientKey) await lockKey(t, clientKey);
+        const existing = billId || clientKey ? await lockBill(t, { billId, clientKey }) : null;
+
+        if (existing && existing.status !== 'pending') {
+            const items = await t.any('SELECT * FROM bill_item WHERE bill_id = $1 ORDER BY id;', [existing.id]);
+            const same =
+                existing.status === 'paid' &&
+                existing.payment_method === paymentMethod &&
+                existing.grand_total === Number(fields.grandTotal) &&
+                Array.isArray(billItems) &&
+                itemsSignature(items) === itemsSignature(billItems);
+            if (!same) throw alreadyDone(existing);
+            const bill = await t.one('SELECT * FROM bill WHERE id = $1;', [existing.id]);
+            return { bill: { ...bill, items }, replayed: true };
+        }
+
+        const id = existing?.id ?? billId ?? (await addBill(fields, billItems, { clientKey, conn: t })).id;
+        return { bill: await finalizeBill(id, fields, paymentMethod, billItems, { conn: t }), replayed: false };
+    });
+
+// Simpan pesanan baru (draft / kirim ke dapur) tepat satu kali
+export const createBill = async ({ clientKey, fields, billItems, sendToKitchen }) => {
+    if (!clientKey) return addBill(fields, billItems, { sendToKitchen });
+    return db.tx(async (t) => {
+        await lockKey(t, clientKey);
+        const existing = await lockBill(t, { clientKey });
+        if (!existing) return addBill(fields, billItems, { sendToKitchen, clientKey, conn: t });
+        if (existing.status !== 'pending') throw alreadyDone(existing);
+        return saveBill(existing.id, fields, billItems, { sendToKitchen, conn: t });
     });
 };
 

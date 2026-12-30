@@ -20,6 +20,13 @@ export const useOrderStore = defineStore("order", () => {
   const kitchenStatus = ref(null);
   const dirty = ref(false);
   const saving = ref(false);
+  // Kunci unik pesanan ini. Tetap sama saat kirim ulang, supaya server tidak membuat nota kedua.
+  let clientKey = null;
+  const newKey = () =>
+    crypto.randomUUID?.() ??
+    "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) =>
+      (+c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (+c / 4)))).toString(16)
+    );
 
   const subtotal = computed(() => lines.value.reduce((sum, l) => sum + lineTotal(l), 0));
   // Total potongan dari diskon per item (untuk ditampilkan)
@@ -30,6 +37,7 @@ export const useOrderStore = defineStore("order", () => {
   const isEmpty = computed(() => lines.value.length === 0);
 
   function touch() {
+    if (!lines.value.length) clientKey = null; // kasir dikosongkan = pesanan baru
     dirty.value = true;
   }
 
@@ -142,6 +150,7 @@ export const useOrderStore = defineStore("order", () => {
   }
 
   function reset() {
+    clientKey = null;
     billId.value = null;
     lines.value = [];
     customer.value = null;
@@ -197,7 +206,7 @@ export const useOrderStore = defineStore("order", () => {
 
   function payload(employeeId, extra = {}) {
     return {
-      ...(billId.value ? { billId: billId.value } : {}),
+      ...(billId.value ? { billId: billId.value } : { clientKey: (clientKey ??= newKey()) }),
       customerId: customer.value?.id ?? null,
       employeeId,
       grandTotal: total.value,
@@ -245,7 +254,7 @@ export const useOrderStore = defineStore("order", () => {
   async function save(employeeId, { sendToKitchen = false } = {}) {
     saving.value = true;
     try {
-      const json = await api("/bills", { method: "POST", body: payload(employeeId, { sendToKitchen }) });
+      const json = await api("/bills", { method: "POST", timeout: 20000, body: payload(employeeId, { sendToKitchen }) });
       return billId.value ?? json.data?.id;
     } finally {
       saving.value = false;
@@ -256,8 +265,11 @@ export const useOrderStore = defineStore("order", () => {
   async function pay(employeeId, paymentMethod) {
     saving.value = true;
     try {
-      const json = await api("/bills", { method: "POST", body: payload(employeeId, { paymentMethod }) });
-      return json.data?.id ?? billId.value;
+      const json = await api("/bills", { method: "POST", timeout: 20000, body: payload(employeeId, { paymentMethod }) });
+      const id = json.data?.id ?? billId.value;
+      // Balasan terpotong di tengah jalan: perlakukan sama seperti koneksi putus
+      if (!id) throw Object.assign(new Error("Koneksi ke server terputus."), { noResponse: true });
+      return id;
     } finally {
       saving.value = false;
     }

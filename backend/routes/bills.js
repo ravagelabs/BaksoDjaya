@@ -1,5 +1,5 @@
 import express from 'express';
-import { addBill, saveBill, finalizeBill, getBills, getSalesSummary, getKitchenQueue, setKitchenStatus, cancelBill } from '../controllers/billController.js';
+import { createBill, saveBill, payBill, cleanClientKey, getBills, getSalesSummary, getKitchenQueue, setKitchenStatus, cancelBill } from '../controllers/billController.js';
 import { publish } from '../lib/events.js';
 
 // Kabari layar lain (Dapur, Meja, Transaksi). kitchen:new dipakai Dapur untuk bunyi notifikasi.
@@ -130,19 +130,21 @@ router.post('/', async (req, res) => {
         const { billId, paymentMethod, billItems, sendToKitchen } = req.body;
         // customerId, employeeId, grandTotal, tableId, orderType, guests, note
         const fields = req.body;
+        const clientKey = cleanClientKey(req.body.clientKey);
 
         let result;
 
         // 1. If paymentMethod is provided, finalize the bill
         if (paymentMethod) {
-            const finalBillId = billId || (await addBill(fields, billItems)).id;
             // Take away: belum pernah ke dapur, jadi pembayaran = masuk dapur
             const wasInKitchen = billId
                 ? Boolean((await getBills(Number(billId)))[0]?.kitchen_status)
                 : false;
 
-            result = await finalizeBill(finalBillId, fields, paymentMethod, billItems);
-            announce(result, { enteredKitchen: !wasInKitchen });
+            const paid = await payBill({ billId, clientKey, fields, paymentMethod, billItems });
+            result = paid.bill;
+            // Kiriman ulang: nota sudah diumumkan sebelumnya, dapur tidak perlu berbunyi lagi
+            announce(result, { enteredKitchen: !wasInKitchen && !paid.replayed });
             return res.status(200).json({
                 message: 'Bill finalized successfully',
                 data: result
@@ -161,7 +163,7 @@ router.post('/', async (req, res) => {
         }
 
         // 3. Otherwise, create a brand-new pending bill
-        result = await addBill(fields, billItems, { sendToKitchen: Boolean(sendToKitchen) });
+        result = await createBill({ clientKey, fields, billItems, sendToKitchen: Boolean(sendToKitchen) });
         announce(result, { enteredKitchen: Boolean(sendToKitchen) });
 
         return res.status(201).json({
@@ -171,7 +173,7 @@ router.post('/', async (req, res) => {
 
     } catch (err) {
         console.error('Error handling bill processing:', err);
-        return res.status(400).json({
+        return res.status(err.status ?? 400).json({
             error: err.message || 'Failed to process bill'
         });
     }
